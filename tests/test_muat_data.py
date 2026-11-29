@@ -249,3 +249,19 @@ def test_gabungkan_katalog_tanpa_kode_negara_dianggap_belum_terkatalog():
     assert bool(hasil.loc[2, "terkatalog"]) is False
     assert hasil.loc[2, "kelompok"] == "Belum terkatalog"
     assert hasil.loc[2, "negara"] == "Belum terkatalog"
+
+
+def test_muat_catatan_indonesia_norad_salah_ketik_dibuang(tmp_path, monkeypatch):
+    palsu = tmp_path / "catatan.csv"
+    palsu.write_text(
+        "norad,nama,operator,fungsi,orbit,diluncurkan,catatan,sumber,url_sumber\n"
+        "2554x,Salah ketik,-,-,-,-,,,\n"
+        "29709,LAPAN-A1,LAPAN,Uji,LEO,2007-01-10,,,\n"
+        "41603.0,LAPAN-A3,LAPAN,Uji,LEO,2016,,,\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(muat_data, "FILE_CATATAN_ID", palsu)
+    df = muat_data.muat_catatan_indonesia()
+    assert df["norad"].tolist() == [29709, 41603]
+    assert str(df["norad"].dtype) == "Int64"
+    assert df["nama"].tolist() == ["LAPAN-A1", "LAPAN-A3"]

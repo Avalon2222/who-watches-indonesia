@@ -121,7 +121,10 @@ def muat_kode_negara() -> pd.DataFrame:
 
 
 def muat_catatan_indonesia() -> pd.DataFrame:
-    df = pd.read_csv(FILE_CATATAN_ID, dtype={"norad": "Int64"})
+    df = pd.read_csv(FILE_CATATAN_ID, dtype={"norad": str})
+    # Nomor NORAD yang salah ketik ("2554x", "ISS") dulu menggagalkan seluruh aplikasi saat dimuat
+    # (ValueError dari dtype Int64); kini baris itu dibuang bersama baris tanpa nomor.
+    df["norad"] = pd.to_numeric(df["norad"], errors="coerce").astype("Int64")
     for kolom in df.columns:
         if _kolom_teks(df[kolom]):
             df[kolom] = df[kolom].fillna("")
