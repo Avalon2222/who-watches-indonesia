@@ -354,3 +354,11 @@ def test_parse_tle_inklinasi_di_luar_rentang_dilewati():
         l2 = _perbarui_checksum(baris[5][:8] + inklinasi + baris[5][16:])
         df = orbit.parse_tle("\n".join([*baris[:5], l2]))
         assert df["norad"].tolist() == [25544]
+
+
+def test_parse_tle_mean_motion_di_luar_rentang_dilewati():
+    baris = TLE_CONTOH.splitlines()
+    for mm in (" 0.00000000", "-1.00000000", "25.00000000"):
+        l2 = _perbarui_checksum(baris[2][:52] + mm + baris[2][63:])
+        df = orbit.parse_tle("\n".join([baris[0], baris[1], l2, *baris[3:]]))
+        assert df["norad"].tolist() == [41944]
