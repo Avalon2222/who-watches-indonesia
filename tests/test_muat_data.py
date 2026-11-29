@@ -230,3 +230,22 @@ def test_muat_catatan_indonesia_norad_ganda_atau_kosong_dibersihkan(tmp_path, mo
     df = muat_data.muat_catatan_indonesia()
     assert df["norad"].tolist() == [29709]
     assert df.iloc[0]["nama"] == "LAPAN-A1"
+
+
+def test_gabungkan_katalog_tanpa_kode_negara_dianggap_belum_terkatalog():
+    tle = pd.DataFrame({
+        "norad": [1, 2], "nama": ["YAOGAN-99", "OBJEK X"], "line1": ["1", "1"], "line2": ["2", "2"],
+        "epoch": [datetime(2026, 11, 1, tzinfo=timezone.utc)] * 2, "inklinasi_deg": [51.6, 51.6], "mean_motion": [15.5, 15.5],
+    })
+    baris = {"nama_gcat": "-", "pemilik": "-", "kelas": "-", "kategori_gcat": "-", "program": "-",
+             "orbit_gcat": "-", "tanggal_luncur": "-"}
+    katalog = pd.DataFrame([{"norad": 1, "negara_kode": "-", **baris}, {"norad": 2, "negara_kode": " ", **baris}])
+    negara = pd.DataFrame({"kode_gcat": ["CN"], "negara": ["Tiongkok"], "bendera": ["🇨🇳"]})
+    hasil = muat_data.gabungkan(tle, katalog, negara).set_index("norad")
+    # Kode kosong tidak menghalangi tebakan dari pola nama.
+    assert hasil.loc[1, "negara"] == "Tiongkok"
+    assert hasil.loc[1, "sumber_klasifikasi"] == "pola nama"
+    # Yang benar-benar tidak dikenali masuk kelompok "Belum terkatalog", bukan "Satelit asing lainnya".
+    assert bool(hasil.loc[2, "terkatalog"]) is False
+    assert hasil.loc[2, "kelompok"] == "Belum terkatalog"
+    assert hasil.loc[2, "negara"] == "Belum terkatalog"

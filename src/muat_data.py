@@ -144,7 +144,12 @@ def gabungkan(df_tle: pd.DataFrame, katalog: pd.DataFrame, negara: pd.DataFrame)
     katalog = katalog.assign(norad=pd.to_numeric(katalog["norad"], errors="coerce")).dropna(subset=["norad"])
     katalog["norad"] = katalog["norad"].astype("int64")
     df = df_tle.merge(katalog, on="norad", how="left")
-    df["terkatalog"] = df["negara_kode"].notna()
+    # Baris katalog yang kode negaranya kosong (NaN, "", atau "-" dari muat_katalog) tidak memberi
+    # informasi apa pun; dulu dianggap terkatalog sehingga tebakan dari pola nama dilewati dan
+    # satelitnya masuk kelompok "Satelit asing lainnya" padahal negaranya "Belum terkatalog".
+    kode_ada = df["negara_kode"].notna() & ~df["negara_kode"].astype(str).str.strip().isin(["", "-"])
+    df["terkatalog"] = kode_ada
+    df.loc[~kode_ada, "negara_kode"] = pd.NA
     df["sumber_klasifikasi"] = df["terkatalog"].map({True: "GCAT", False: "-"})
     for kolom in ["nama_gcat", "negara_kode", "pemilik", "kelas", "kategori_gcat", "program", "orbit_gcat", "tanggal_luncur"]:
         df[kolom] = df[kolom].fillna("-").astype(str)
