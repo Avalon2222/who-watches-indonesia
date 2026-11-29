@@ -64,6 +64,11 @@ def parse_tle(teks: str) -> pd.DataFrame:
                 # tanpa ini inklinasi -5 diam-diam terbaca sebagai orbit GEO.
                 if not 0 <= inklinasi <= 180:
                     raise ValueError(f"inklinasi di luar rentang: {inklinasi}")
+                # Mean motion nol/negatif, atau di atas 18 putaran per hari (periode 80 menit berarti
+                # orbit di bawah permukaan Bumi), juga tanda kolom bergeser; dulu lolos sebagai
+                # "Tidak diketahui" lalu gagal saat dipropagasi.
+                if not 0 < mean_motion <= 18:
+                    raise ValueError(f"mean motion di luar rentang: {mean_motion}")
             except ValueError:
                 i += 2
                 continue
