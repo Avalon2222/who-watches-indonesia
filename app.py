@@ -500,7 +500,8 @@ with tab_track:
             f"**Negara:** {sat['negara']}  \n**Operator:** {sat['operator']} ({sat['pemilik']})  \n**Misi:** {sat['misi']}  \n"
             f"**Program:** {sat['program']}  \n**Diluncurkan:** {sat['tanggal_luncur']}  \n**NORAD:** {sat['norad']}  \n"
             f"**Orbit:** {sat['jenis_orbit']}, inklinasi {sat['inklinasi_deg']:.1f}°, periode {sat['periode_menit']:.0f} menit, "
-            f"tinggi rata-rata ±{orbit.tinggi_orbit_km(sat['mean_motion']):,.0f} km  \n"
+            f"tinggi rata-rata ±{orbit.tinggi_orbit_km(sat['mean_motion']):,.0f} km, "
+            f"melaju ±{orbit.kecepatan_orbit_kms(sat['mean_motion']) * 3600:,.0f} km/jam  \n"
             f"**Epoch TLE:** {wib(sat['epoch'])}"
         )
         if len(pos_sat):

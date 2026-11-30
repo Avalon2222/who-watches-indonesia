@@ -187,6 +187,15 @@ def tinggi_orbit_km(mean_motion: float) -> float:
     return sumbu_semi_mayor_km(mean_motion) - R_BUMI_KM
 
 
+def kecepatan_orbit_kms(mean_motion: float) -> float:
+    """Perkiraan kecepatan orbit (km/detik) untuk orbit hampir lingkaran: v = sqrt(mu / a).
+
+    ISS sekitar 7,66 km/s (27.600 km/jam); geostasioner sekitar 3,07 km/s.
+    """
+    a = sumbu_semi_mayor_km(mean_motion)
+    return float(np.sqrt(MU_BUMI / a)) if np.isfinite(a) else float("nan")
+
+
 # ----------------------------------------------------------------------------
 # 2. Waktu: datetime -> Julian Date, dan GMST
 # ----------------------------------------------------------------------------
