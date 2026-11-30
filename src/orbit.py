@@ -417,3 +417,29 @@ def rentang_waktu(mulai: datetime, jam: float, langkah_menit: float) -> pd.Datet
     # dan langkah di bawah 1 detik jadi freq "0s" yang membuat date_range error.
     detik = max(1, round(langkah_menit * 60))
     return pd.date_range(mulai, mulai + timedelta(hours=jam), freq=f"{detik}s", inclusive="left")
+
+
+def lintasan_berikutnya(jadwal: pd.DataFrame, sekarang: datetime) -> dict | None:
+    """Lintasan yang sedang berlangsung atau yang paling dekat berikutnya dari jadwal `daftar_lintasan`.
+
+    Mengembalikan {"mulai", "selesai", "durasi_menit", "menit_lagi", "sedang"}; menit_lagi = 0 bila satelit
+    sedang di atas wilayah. None bila tidak ada lintasan lagi. Waktu tanpa zona dianggap UTC.
+    """
+    if jadwal is None or jadwal.empty:
+        return None
+    acuan = pd.Timestamp(sekarang)
+    acuan = acuan.tz_localize("UTC") if acuan.tzinfo is None else acuan.tz_convert("UTC")
+    mulai = pd.to_datetime(jadwal["mulai"], utc=True)
+    selesai = pd.to_datetime(jadwal["selesai"], utc=True)
+    masih = selesai >= acuan
+    if not masih.any():
+        return None
+    i = mulai[masih].idxmin()
+    sedang = bool(mulai[i] <= acuan)
+    return {
+        "mulai": mulai[i],
+        "selesai": selesai[i],
+        "durasi_menit": float(jadwal.loc[i, "durasi_menit"]),
+        "menit_lagi": 0.0 if sedang else (mulai[i] - acuan).total_seconds() / 60,
+        "sedang": sedang,
+    }

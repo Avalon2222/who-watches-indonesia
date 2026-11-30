@@ -380,3 +380,17 @@ def test_kecepatan_orbit_iss_dan_geostasioner():
     assert orbit.kecepatan_orbit_kms(15.4915) == pytest.approx(7.66, abs=0.02)
     assert orbit.kecepatan_orbit_kms(1.00273791) == pytest.approx(3.075, abs=0.005)
     assert np.isnan(orbit.kecepatan_orbit_kms(0))
+
+
+def test_lintasan_berikutnya_sedang_dan_akan_datang():
+    jadwal = pd.DataFrame({
+        "mulai": pd.to_datetime(["2026-11-30 01:00", "2026-11-30 03:00", "2026-11-30 05:00"]),
+        "selesai": pd.to_datetime(["2026-11-30 01:10", "2026-11-30 03:08", "2026-11-30 05:06"]),
+        "durasi_menit": [10.0, 8.0, 6.0],
+    })
+    dekat = orbit.lintasan_berikutnya(jadwal, datetime(2026, 11, 30, 2, 0, tzinfo=timezone.utc))
+    assert dekat["durasi_menit"] == 8.0 and dekat["menit_lagi"] == pytest.approx(60.0) and not dekat["sedang"]
+    sedang = orbit.lintasan_berikutnya(jadwal, datetime(2026, 11, 30, 3, 5))  # tanpa zona = UTC
+    assert sedang["sedang"] and sedang["menit_lagi"] == 0.0
+    assert orbit.lintasan_berikutnya(jadwal, datetime(2026, 11, 30, 6, 0, tzinfo=timezone.utc)) is None
+    assert orbit.lintasan_berikutnya(jadwal.iloc[0:0], datetime(2026, 11, 30)) is None
