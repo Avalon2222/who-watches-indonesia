@@ -509,6 +509,13 @@ with tab_track:
 
     idx_sat = df_pemantau.index.get_loc(sat.name)
     jadwal = orbit.daftar_lintasan(mask_lintasan[idx_sat], waktu_lintasan, LANGKAH_MENIT)
+    berikut = orbit.lintasan_berikutnya(jadwal, sekarang)
+    if berikut and berikut["sedang"]:
+        st.success(f"🔴 {sat['nama']} sedang melintas di atas Indonesia sampai {wib(berikut['selesai'])}.")
+    elif berikut:
+        jam_lagi, menit_lagi = divmod(int(round(berikut["menit_lagi"])), 60)
+        st.info(f"⏱️ Lintasan berikutnya dalam **{jam_lagi} jam {menit_lagi} menit** ({wib(berikut['mulai'])}, "
+                f"±{berikut['durasi_menit']:.0f} menit).")
     st.markdown(f"**Jadwal lintasan di atas Indonesia, {jam_analisis} jam ke depan** ({len(jadwal)} lintasan)")
     if len(jadwal):
         st.dataframe(
