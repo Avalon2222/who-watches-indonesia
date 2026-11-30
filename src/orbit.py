@@ -167,6 +167,26 @@ def periode_menit(mean_motion: float) -> float:
     return 1440.0 / mean_motion
 
 
+MU_BUMI = 398600.4418  # km^3/s^2, konstanta gravitasi Bumi (GM)
+
+
+def sumbu_semi_mayor_km(mean_motion: float) -> float:
+    """Sumbu semi-mayor orbit (km) dari mean motion (putaran/hari), hukum Kepler ketiga: a = (mu / n^2)^(1/3)."""
+    mean_motion = _angka_atau_nan(mean_motion)
+    if not np.isfinite(mean_motion) or mean_motion <= 0:
+        return float("nan")
+    n_rad_s = mean_motion * 2 * np.pi / 86400
+    return float((MU_BUMI / n_rad_s**2) ** (1 / 3))
+
+
+def tinggi_orbit_km(mean_motion: float) -> float:
+    """Perkiraan ketinggian rata-rata di atas ekuator (km), anggap orbit hampir lingkaran.
+
+    ISS (15,5 putaran/hari) sekitar 420 km; geostasioner (1,0027) sekitar 35.786 km.
+    """
+    return sumbu_semi_mayor_km(mean_motion) - R_BUMI_KM
+
+
 # ----------------------------------------------------------------------------
 # 2. Waktu: datetime -> Julian Date, dan GMST
 # ----------------------------------------------------------------------------

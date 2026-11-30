@@ -362,3 +362,15 @@ def test_parse_tle_mean_motion_di_luar_rentang_dilewati():
         l2 = _perbarui_checksum(baris[2][:52] + mm + baris[2][63:])
         df = orbit.parse_tle("\n".join([baris[0], baris[1], l2, *baris[3:]]))
         assert df["norad"].tolist() == [41944]
+
+
+def test_tinggi_orbit_iss_dan_geostasioner():
+    assert 400 < orbit.tinggi_orbit_km(15.4915) < 440
+    assert orbit.tinggi_orbit_km(1.00273791) == pytest.approx(35786, abs=5)
+    # GPS: 2 putaran per hari, sekitar 20.200 km
+    assert orbit.tinggi_orbit_km(2.0056) == pytest.approx(20180, abs=60)
+
+
+@pytest.mark.parametrize("mm", [0, -1, None, float("nan"), "abc"])
+def test_tinggi_orbit_nilai_aneh_nan(mm):
+    assert np.isnan(orbit.tinggi_orbit_km(mm))
