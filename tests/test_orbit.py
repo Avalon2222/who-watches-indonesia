@@ -374,3 +374,9 @@ def test_tinggi_orbit_iss_dan_geostasioner():
 @pytest.mark.parametrize("mm", [0, -1, None, float("nan"), "abc"])
 def test_tinggi_orbit_nilai_aneh_nan(mm):
     assert np.isnan(orbit.tinggi_orbit_km(mm))
+
+
+def test_kecepatan_orbit_iss_dan_geostasioner():
+    assert orbit.kecepatan_orbit_kms(15.4915) == pytest.approx(7.66, abs=0.02)
+    assert orbit.kecepatan_orbit_kms(1.00273791) == pytest.approx(3.075, abs=0.005)
+    assert np.isnan(orbit.kecepatan_orbit_kms(0))
