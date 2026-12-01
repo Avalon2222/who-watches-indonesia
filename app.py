@@ -23,7 +23,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from src import klasifikasi, muat_data, orbit, wilayah
+from src import klasifikasi, muat_data, orbit, ringkasan, wilayah
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
 # ----------------------------------------------------------------------------
@@ -573,6 +573,15 @@ with tab_data:
 - **Klasifikasi mengikuti GCAT.** Satelit dual-use (misalnya Gaofen, KOMPSAT) bisa masuk kelas sipil meskipun citranya dipakai militer.
 - Melintas di atas suatu negara **bukan pelanggaran**: ruang angkasa tidak tunduk pada kedaulatan wilayah (Outer Space Treaty 1967).
 """
+    )
+    st.markdown("**Satelit aktif per jenis orbit**")
+    st.dataframe(
+        ringkasan.sebaran_orbit(df_semua).rename(columns={
+            "jenis_orbit": "Orbit", "satelit": "Satelit", "persen": "Persen",
+            "periode_median": "Periode median (menit)", "inklinasi_median": "Inklinasi median (°)",
+        }),
+        hide_index=True, width="stretch",
+        column_config={"Persen": st.column_config.ProgressColumn(format="%.1f%%", min_value=0, max_value=100)},
     )
     st.markdown("**Unduh data yang sedang dipakai**")
     kolom_unduh = ["norad", "nama", "negara", "operator", "misi", "kelompok", "program", "tanggal_luncur", "jenis_orbit", "inklinasi_deg", "periode_menit", "epoch"]
