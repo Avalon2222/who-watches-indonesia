@@ -50,3 +50,18 @@ def test_bandingkan_negara_tanpa_lintasan_dan_jam_nol():
     assert hasil.loc["Lintasan", "Prancis"] == "0" and hasil.loc["Misi utama", "Prancis"] == "-"
     with pytest.raises(ValueError):
         ringkasan.bandingkan_negara(_lewat(), "Tiongkok", "Prancis", jam=0)
+
+
+def test_temuan_cepat_tanpa_satelit_indonesia():
+    lewat = _lewat().assign(nama=["YAOGAN-1", "JILIN-1", "USA 1", "LAPAN-A2"])
+    kalimat = ringkasan.temuan_cepat(lewat, 24)
+    # Total lintasan asing = 5 + 2 + 3 = 10; lintasan LAPAN-A2 tidak ikut.
+    assert kalimat[0] == "Tiongkok mencatat 7 lintasan dalam 24 jam, 70% dari semua lintasan satelit asing."
+    assert kalimat[1] == "80% lintasan asing berasal dari satelit militer."
+    assert kalimat[2] == "Misi yang paling sering lewat: pencitraan optik."
+    assert kalimat[3] == "Satelit paling sering lewat: YAOGAN-1 (Tiongkok), 5 kali."
+
+
+def test_temuan_cepat_kosong():
+    assert ringkasan.temuan_cepat(_lewat().iloc[0:0], 24) == []
+    assert ringkasan.temuan_cepat(_lewat()[_lewat()["negara"] == "Indonesia"], 24) == []

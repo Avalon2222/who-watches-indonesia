@@ -53,3 +53,28 @@ def bandingkan_negara(df_lewat: pd.DataFrame, negara_a: str, negara_b: str, jam:
             str(misi.index[0]) if len(misi) else "-",
         ]
     return pd.DataFrame(kolom, index=metrik).astype(str).rename_axis("metrik").reset_index()
+
+
+def temuan_cepat(df_lewat: pd.DataFrame, jam: float) -> list[str]:
+    """Kalimat temuan singkat dari lintasan: negara asing teratas, porsi militer, misi terbanyak, satelit tersering.
+
+    Satelit Indonesia tidak ikut dihitung sebagai "asing". Data kosong menghasilkan list kosong.
+    """
+    if df_lewat.empty or not jam > 0:
+        return []
+    asing = df_lewat[df_lewat["kelompok"] != "Indonesia"]
+    if asing.empty:
+        return []
+    kalimat = []
+    per_negara = asing.groupby("negara")["jumlah_lintasan"].sum().sort_values(ascending=False, kind="mergesort")
+    total = per_negara.sum()
+    kalimat.append(f"{per_negara.index[0]} mencatat {int(per_negara.iloc[0])} lintasan dalam {jam:g} jam, "
+                   f"{per_negara.iloc[0] / total * 100:.0f}% dari semua lintasan satelit asing.")
+    militer = asing.loc[asing["operator"] == "Militer", "jumlah_lintasan"].sum()
+    kalimat.append(f"{militer / total * 100:.0f}% lintasan asing berasal dari satelit militer.")
+    misi = asing.groupby("misi")["jumlah_lintasan"].sum().sort_values(ascending=False, kind="mergesort")
+    kalimat.append(f"Misi yang paling sering lewat: {str(misi.index[0]).lower()}.")
+    if "nama" in asing.columns:
+        sering = asing.sort_values(["jumlah_lintasan", "nama"], ascending=[False, True], kind="mergesort").iloc[0]
+        kalimat.append(f"Satelit paling sering lewat: {sering['nama']} ({sering['negara']}), {int(sering['jumlah_lintasan'])} kali.")
+    return kalimat
