@@ -30,3 +30,26 @@ def sebaran_orbit(df: pd.DataFrame) -> pd.DataFrame:
     urutan = {nama: i for i, nama in enumerate(URUTAN_ORBIT)}
     hasil = hasil.sort_values("jenis_orbit", key=lambda s: s.map(urutan).fillna(len(urutan)), kind="mergesort")
     return hasil.reset_index(drop=True)[kolom]
+
+
+def bandingkan_negara(df_lewat: pd.DataFrame, negara_a: str, negara_b: str, jam: float) -> pd.DataFrame:
+    """Dua negara berdampingan: satelit yang melintas, yang militer, lintasan, menit per jam, misi utama.
+
+    ``df_lewat`` = satelit yang tercatat melintas (kolom norad, negara, operator, misi, jumlah_lintasan,
+    menit_di_atas). Negara tanpa lintasan tetap muncul dengan angka 0 dan "-". ``jam`` harus positif.
+    """
+    if not jam > 0:
+        raise ValueError("jam harus lebih dari 0")
+    metrik = ["Satelit yang melintas", "…di antaranya militer", "Lintasan", "Menit-satelit per jam", "Misi utama"]
+    kolom = {}
+    for negara in (negara_a, negara_b):
+        bagian = df_lewat[df_lewat["negara"] == negara]
+        misi = bagian.groupby("misi")["jumlah_lintasan"].sum().sort_values(ascending=False, kind="mergesort")
+        kolom[negara] = [
+            int(bagian["norad"].nunique()),
+            int(bagian.loc[bagian["operator"] == "Militer", "norad"].nunique()),
+            int(bagian["jumlah_lintasan"].sum()),
+            f"{bagian['menit_di_atas'].sum() / jam:.1f}",
+            str(misi.index[0]) if len(misi) else "-",
+        ]
+    return pd.DataFrame(kolom, index=metrik).astype(str).rename_axis("metrik").reset_index()
