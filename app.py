@@ -307,6 +307,9 @@ with tab_siapa:
         st.warning("Tidak ada lintasan yang terhitung. Coba perlebar jendela analisis.")
     else:
         asing = df_lewat[df_lewat["kelompok"] != "Indonesia"]
+        temuan = ringkasan.temuan_cepat(df_lewat, jam_analisis)
+        if temuan:
+            st.markdown("**Temuan cepat:**\n" + "\n".join(f"- {k}" for k in temuan))
         per_negara = asing.groupby(["negara", "operator"])["jumlah_lintasan"].sum().reset_index()
         urutan = per_negara.groupby("negara")["jumlah_lintasan"].sum().sort_values(ascending=False).head(15).index.tolist()
         fig = px.bar(
