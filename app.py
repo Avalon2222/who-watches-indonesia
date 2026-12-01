@@ -346,6 +346,12 @@ with tab_siapa:
                            "Total menit-satelit di atas wilayah": st.column_config.NumberColumn(format="%.0f")},
         )
 
+        st.markdown("**Bandingkan dua negara**")
+        n1, n2 = st.columns(2)
+        negara_a = n1.selectbox("Negara pertama", urutan, index=0, key="banding_a")
+        negara_b = n2.selectbox("Negara kedua", urutan, index=min(1, len(urutan) - 1), key="banding_b")
+        st.dataframe(ringkasan.bandingkan_negara(asing, negara_a, negara_b, jam_analisis), hide_index=True, width="stretch")
+
         # Jam sibuk: kapan lintasan dimulai (WIB), untuk 8 negara teratas
         st.markdown("**Jam berapa mereka lewat?** (jam mulai lintasan, WIB)")
         idx_asing = df_pemantau.index.get_indexer(asing.index)
