@@ -600,6 +600,9 @@ with tab_data:
     c2.download_button(f"⬇️ Hasil lintasan {jam_analisis} jam (CSV)",
                        df_lintasan[kolom_unduh + ["jumlah_lintasan", "menit_di_atas", "lintasan_pertama"]].to_csv(index=False).encode(),
                        "lintasan_di_atas_indonesia.csv", "text/csv", width="stretch")
+    st.download_button("📝 Unduh laporan Markdown", laporan.laporan_markdown(df_lewat, jam_analisis).encode("utf-8"),
+                       f"laporan_lintasan_{jam_analisis}jam.md", "text/markdown",
+                       help="Angka utama, negara dan kelompok teratas, serta satelit paling sering melintas dalam format Markdown.")
     with st.expander("🩺 Cek kualitas katalog satelit aktif"):
         st.caption("Pemeriksaan otomatis: NORAD ganda, nama kosong, inklinasi atau periode tidak wajar, TLE yang sudah tua, "
                    "satelit yang belum terkatalog. Baris berstatus *perhatian* perlu dicek sebelum angka dikutip.")

@@ -48,3 +48,18 @@ def test_cek_kualitas_menangkap_masalah():
 def test_cek_kualitas_kosong():
     hasil = laporan.cek_kualitas(_katalog().iloc[0:0])
     assert len(hasil) == 1 and hasil.iloc[0]["status"] == "perhatian"
+
+
+def test_laporan_markdown_lengkap():
+    df = _lewat().assign(nama=["A", "B", "C", "D"])
+    teks = laporan.laporan_markdown(df, 24)
+    assert teks.startswith("# Who Watches Indonesia: lintasan satelit pengamat dalam 24 jam")
+    assert "Satelit melintas: **4** dengan **14** lintasan" in teks
+    assert "Satelit asing: **3**; satelit Indonesia: **1**" in teks
+    assert "| Tiongkok | 2 | 7 |" in teks
+    assert "| Militer asing | 2 | 8 |" in teks
+    assert "| A | Tiongkok | Pencitraan optik | 5 |" in teks
+
+
+def test_laporan_markdown_kosong():
+    assert "Tidak ada satelit" in laporan.laporan_markdown(_lewat().iloc[0:0], 12)
