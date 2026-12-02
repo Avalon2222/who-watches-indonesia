@@ -46,3 +46,31 @@ def cek_kualitas(df: pd.DataFrame, sekarang: pd.Timestamp | None = None) -> pd.D
         catat("Belum terkatalog di GCAT", f"{belum} ({belum / len(df) * 100:.0f}%)", belum / len(df) > 0.2)
 
     return pd.DataFrame(baris, columns=["pemeriksaan", "nilai", "status"])
+
+
+def laporan_markdown(df_lewat: pd.DataFrame, jam: float, n_teratas: int = 5) -> str:
+    """Laporan Markdown: angka utama lintasan, negara dan kelompok teratas, satelit paling sering lewat."""
+    baris = [f"# Who Watches Indonesia: lintasan satelit pengamat dalam {jam:g} jam", ""]
+    if df_lewat.empty:
+        baris.append("_Tidak ada satelit yang melintas sesuai filter._")
+        return "\n".join(baris)
+    total = int(df_lewat["jumlah_lintasan"].sum())
+    asing = df_lewat[df_lewat["kelompok"] != "Indonesia"]
+    baris += [
+        f"- Satelit melintas: **{len(df_lewat):,}** dengan **{total:,}** lintasan",
+        f"- Satelit asing: **{len(asing):,}**; satelit Indonesia: **{len(df_lewat) - len(asing):,}**",
+    ]
+    for kalimat in ringkasan.temuan_cepat(df_lewat, jam):
+        baris.append(f"- {kalimat}")
+    negara = df_lewat.groupby("negara")["jumlah_lintasan"].agg(["count", "sum"]).sort_values("sum", ascending=False, kind="mergesort").head(n_teratas)
+    baris += ["", "## Negara teratas", "", "| Negara | Satelit | Lintasan |", "|---|---|---|"]
+    baris += [f"| {nama} | {int(r['count'])} | {int(r['sum'])} |" for nama, r in negara.iterrows()]
+    kelompok = df_lewat.groupby("kelompok")["jumlah_lintasan"].agg(["count", "sum"]).sort_values("sum", ascending=False, kind="mergesort")
+    baris += ["", "## Per kelompok", "", "| Kelompok | Satelit | Lintasan |", "|---|---|---|"]
+    baris += [f"| {nama} | {int(r['count'])} | {int(r['sum'])} |" for nama, r in kelompok.iterrows()]
+    if "nama" in df_lewat.columns:
+        sering = df_lewat.sort_values(["jumlah_lintasan", "nama"], ascending=[False, True], kind="mergesort").head(n_teratas)
+        baris += ["", "## Paling sering melintas", "", "| Satelit | Negara | Misi | Lintasan |", "|---|---|---|---|"]
+        baris += [f"| {s.nama} | {s.negara} | {s.misi} | {int(s.jumlah_lintasan)} |" for s in sering.itertuples()]
+    baris += ["", "_Sumber: TLE CelesTrak dan katalog GCAT; propagasi SGP4 di Who Watches Indonesia._"]
+    return "\n".join(baris)
