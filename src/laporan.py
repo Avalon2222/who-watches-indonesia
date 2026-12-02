@@ -1,0 +1,48 @@
+"""Laporan dan pemeriksaan kualitas katalog satelit.
+
+Fungsi murni (tanpa Streamlit) supaya mudah diuji: memeriksa kesehatan tabel satelit aktif, menyusun laporan
+Markdown dari hasil lintasan, dan membuat teks ringkas yang siap dibagikan.
+"""
+from __future__ import annotations
+
+import pandas as pd
+
+from src import ringkasan
+
+
+def cek_kualitas(df: pd.DataFrame, sekarang: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Pemeriksaan kualitas tabel satelit aktif: kolom pemeriksaan, nilai, status ("ok" / "perhatian")."""
+    baris: list[tuple[str, str, str]] = []
+
+    def catat(nama: str, nilai: int | float | str, bermasalah: bool) -> None:
+        baris.append((nama, str(nilai), "perhatian" if bermasalah else "ok"))
+
+    catat("Jumlah satelit", len(df), len(df) == 0)
+    if df.empty:
+        return pd.DataFrame(baris, columns=["pemeriksaan", "nilai", "status"])
+
+    dobel = int(df["norad"].duplicated().sum())
+    catat("NORAD ganda", dobel, dobel > 0)
+
+    nama_kosong = int(df["nama"].fillna("").astype(str).str.strip().eq("").sum())
+    catat("Nama kosong", nama_kosong, nama_kosong > 0)
+
+    inklinasi = pd.to_numeric(df["inklinasi_deg"], errors="coerce")
+    inklinasi_aneh = int((inklinasi.isna() | (inklinasi < 0) | (inklinasi > 180)).sum())
+    catat("Inklinasi kosong atau di luar 0–180°", inklinasi_aneh, inklinasi_aneh > 0)
+
+    periode = pd.to_numeric(df["periode_menit"], errors="coerce")
+    periode_aneh = int((periode.isna() | (periode <= 0)).sum())
+    catat("Periode orbit kosong atau ≤ 0", periode_aneh, periode_aneh > 0)
+
+    epoch = pd.to_datetime(df["epoch"], errors="coerce", utc=True)
+    acuan = pd.Timestamp.now(tz="UTC") if sekarang is None else pd.Timestamp(sekarang)
+    acuan = acuan.tz_localize("UTC") if acuan.tzinfo is None else acuan.tz_convert("UTC")
+    tua = int((epoch < acuan - pd.Timedelta(days=30)).sum())
+    catat("TLE lebih tua dari 30 hari", f"{tua} ({tua / len(df) * 100:.0f}%)", tua / len(df) > 0.1)
+
+    if "kelompok" in df.columns:
+        belum = int((df["kelompok"] == "Belum terkatalog").sum())
+        catat("Belum terkatalog di GCAT", f"{belum} ({belum / len(df) * 100:.0f}%)", belum / len(df) > 0.2)
+
+    return pd.DataFrame(baris, columns=["pemeriksaan", "nilai", "status"])
