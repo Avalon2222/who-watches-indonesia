@@ -63,3 +63,16 @@ def test_laporan_markdown_lengkap():
 
 def test_laporan_markdown_kosong():
     assert "Tidak ada satelit" in laporan.laporan_markdown(_lewat().iloc[0:0], 12)
+
+
+def test_teks_bagikan_lengkap_dan_dipotong():
+    teks = laporan.teks_bagikan(_lewat(), 24)
+    assert teks.startswith("Who Watches Indonesia: 4 satelit pengamat melintas di atas Indonesia dalam 24 jam (14 lintasan)")
+    assert "3 di antaranya asing dan 2 milik militer. Terbanyak: Tiongkok." in teks
+    assert teks.endswith("#satelit #OSINT") and len(teks) <= 280
+    pendek = laporan.teks_bagikan(_lewat(), 24, batas=50)
+    assert len(pendek) <= 50 and pendek.endswith("…")
+
+
+def test_teks_bagikan_kosong():
+    assert "tidak ada satelit pengamat" in laporan.teks_bagikan(_lewat().iloc[0:0], 6)
