@@ -23,7 +23,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from src import klasifikasi, muat_data, orbit, ringkasan, wilayah
+from src import klasifikasi, laporan, muat_data, orbit, ringkasan, wilayah
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
 # ----------------------------------------------------------------------------
@@ -600,6 +600,10 @@ with tab_data:
     c2.download_button(f"⬇️ Hasil lintasan {jam_analisis} jam (CSV)",
                        df_lintasan[kolom_unduh + ["jumlah_lintasan", "menit_di_atas", "lintasan_pertama"]].to_csv(index=False).encode(),
                        "lintasan_di_atas_indonesia.csv", "text/csv", width="stretch")
+    with st.expander("🩺 Cek kualitas katalog satelit aktif"):
+        st.caption("Pemeriksaan otomatis: NORAD ganda, nama kosong, inklinasi atau periode tidak wajar, TLE yang sudah tua, "
+                   "satelit yang belum terkatalog. Baris berstatus *perhatian* perlu dicek sebelum angka dikutip.")
+        st.dataframe(laporan.cek_kualitas(df_semua), width="stretch", hide_index=True)
     st.markdown("**Tabel lengkap satelit aktif**")
     st.dataframe(df_semua[kolom_unduh].sort_values(["kelompok", "negara", "nama"]), hide_index=True, height=400, width="stretch")
 
