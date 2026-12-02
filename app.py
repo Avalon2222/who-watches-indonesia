@@ -603,6 +603,9 @@ with tab_data:
     st.download_button("📝 Unduh laporan Markdown", laporan.laporan_markdown(df_lewat, jam_analisis).encode("utf-8"),
                        f"laporan_lintasan_{jam_analisis}jam.md", "text/markdown",
                        help="Angka utama, negara dan kelompok teratas, serta satelit paling sering melintas dalam format Markdown.")
+    with st.expander("📣 Teks ringkas untuk dibagikan"):
+        st.caption("Satu paragraf (maks. 280 karakter) yang merangkum lintasan sesuai filter. Salin dari kotak di bawah.")
+        st.code(laporan.teks_bagikan(df_lewat, jam_analisis), language=None)
     with st.expander("🩺 Cek kualitas katalog satelit aktif"):
         st.caption("Pemeriksaan otomatis: NORAD ganda, nama kosong, inklinasi atau periode tidak wajar, TLE yang sudah tua, "
                    "satelit yang belum terkatalog. Baris berstatus *perhatian* perlu dicek sebelum angka dikutip.")

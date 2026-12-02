@@ -74,3 +74,20 @@ def laporan_markdown(df_lewat: pd.DataFrame, jam: float, n_teratas: int = 5) -> 
         baris += [f"| {s.nama} | {s.negara} | {s.misi} | {int(s.jumlah_lintasan)} |" for s in sering.itertuples()]
     baris += ["", "_Sumber: TLE CelesTrak dan katalog GCAT; propagasi SGP4 di Who Watches Indonesia._"]
     return "\n".join(baris)
+
+
+def teks_bagikan(df_lewat: pd.DataFrame, jam: float, batas: int = 280) -> str:
+    """Satu paragraf pendek (maks. `batas` karakter) yang merangkum lintasan saat ini, siap ditempel ke media sosial."""
+    if df_lewat.empty:
+        return f"Who Watches Indonesia: tidak ada satelit pengamat yang melintas dalam {jam:g} jam sesuai filter."
+    asing = df_lewat[df_lewat["kelompok"] != "Indonesia"]
+    total = int(df_lewat["jumlah_lintasan"].sum())
+    teks = f"Who Watches Indonesia: {len(df_lewat):,} satelit pengamat melintas di atas Indonesia dalam {jam:g} jam ({total:,} lintasan)"
+    if not asing.empty:
+        per_negara = asing.groupby("negara")["jumlah_lintasan"].sum().sort_values(ascending=False, kind="mergesort")
+        militer = int((asing["operator"] == "Militer").sum())
+        teks += f", {len(asing):,} di antaranya asing dan {militer} milik militer. Terbanyak: {per_negara.index[0]}"
+    teks += ". #satelit #OSINT"
+    if len(teks) > batas:
+        teks = teks[: batas - 1].rstrip() + "…"
+    return teks
