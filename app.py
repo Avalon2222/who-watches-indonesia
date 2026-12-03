@@ -23,7 +23,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from src import glosarium, klasifikasi, laporan, muat_data, orbit, ringkasan, wilayah
+from src import glosarium, klasifikasi, laporan, muat_data, orbit, ringkasan, tautan, wilayah
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
 # ----------------------------------------------------------------------------
@@ -101,17 +101,25 @@ mulai_analisis = sekarang.replace(minute=sekarang.minute // 10 * 10, second=0)  
 # 2. SIDEBAR
 # ----------------------------------------------------------------------------
 with st.sidebar:
+    # APA: nilai awal filter bisa datang dari URL, dibaca sekali per sesi. MENGAPA: tautan yang dibagikan
+    # membuka tampilan yang sama, dan URL rusak cukup diabaikan.
+    if "params_awal" not in st.session_state:
+        st.session_state.params_awal = st.query_params.to_dict()
+    params_url = st.session_state.params_awal
+
     st.title("🛰️ Who Watches Indonesia")
     st.caption("Satelit Indonesia vs satelit asing di atas Nusantara, dihitung dari orbit publik.")
 
     st.subheader("Map layers")
     tampil_kelompok = [k for k in KELOMPOK if st.checkbox(k, value=(k != "Satelit asing lainnya" and k != "Belum terkatalog"))]
-    area = st.radio("Area", ["Hanya di atas Indonesia", "Kawasan sekitar (85-150° BT)"], index=0)
+    area = st.radio("Area", ["Hanya di atas Indonesia", "Kawasan sekitar (85-150° BT)"],
+                    index=1 if tautan.baca_pilihan(params_url, "area", ["indonesia", "kawasan"], "indonesia") == "kawasan" else 0)
 
     st.subheader("Analysis window")
-    jam_analisis = st.select_slider("Jendela analisis (jam)", options=[6, 12, 24, 48], value=24)
+    jam_analisis = st.select_slider("Jendela analisis (jam)", options=[6, 12, 24, 48],
+                                    value=tautan.baca_pilihan(params_url, "jam", [6, 12, 24, 48], 24))
     sertakan_militer_lain = st.checkbox(
-        "Hitung juga satelit militer non-pengintai", value=False,
+        "Hitung juga satelit militer non-pengintai", value=tautan.baca_saklar(params_url, "militer", False),
         help="Komunikasi dan navigasi militer (GPS, Beidou, WGS, dsb.) ikut dihitung di papan skor.",
     )
     st.caption("Lintasan dihitung setiap 1 menit dari waktu sekarang, dibulatkan ke 10 menit.")
