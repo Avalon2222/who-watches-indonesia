@@ -63,3 +63,49 @@ def test_baca_saklar():
     assert tautan.baca_saklar({"s": "Tidak"}, "s", True) is False
     assert tautan.baca_saklar({"s": "mungkin"}, "s", True) is True
     assert tautan.baca_saklar({}, "s", False) is False
+
+
+def test_format_nilai():
+    assert tautan.format_nilai(["AD", "AL"]) == "AD,AL"
+    assert tautan.format_nilai((2010, 2020)) == "2010..2020"
+    assert tautan.format_nilai((-1, 10)) == "-1..10"
+    assert tautan.format_nilai(2.50) == "2.5"
+    assert tautan.format_nilai([250, 500]) == "250,500"
+    assert tautan.format_nilai(True) == "1" and tautan.format_nilai(False) == "0"
+
+
+def test_buat_params_melewati_nilai_bawaan():
+    nilai = {"m": ["AL", "AD"], "t": (2010, 2025), "k": 2.5}
+    bawaan = {"m": ["AD", "AL"], "t": (2000, 2025), "k": 2.5}
+    assert tautan.buat_params(nilai, bawaan) == {"t": "2010..2025"}
+
+
+def test_buat_params_daftar_kosong_tetap_ditulis():
+    assert tautan.buat_params({"m": []}, {"m": ["AD"]}) == {"m": ""}
+
+
+def test_bolak_balik_buat_lalu_baca():
+    nilai = {"m": ["AU", "AD"], "t": (2012, 2018), "n": 7}
+    p = tautan.buat_params(nilai, {})
+    assert tautan.baca_daftar(p, "m", PILIHAN, PILIHAN) == ["AU", "AD"]
+    assert tautan.baca_rentang(p, "t", 2000, 2025, (2000, 2025)) == (2012, 2018)
+    assert tautan.baca_angka(p, "n", 0, 10, 5) == 7
+
+
+def test_terapkan_hanya_kunci_yang_dikelola():
+    params = {"m": "AD", "lain": "x", "t": "2000..2025"}
+    berubah = tautan.terapkan(params, {"m": "AL"}, ["m", "t"])
+    assert berubah is True
+    assert params == {"m": "AL", "lain": "x"}
+
+
+def test_terapkan_tanpa_perubahan():
+    params = {"m": "AL"}
+    assert tautan.terapkan(params, {"m": "AL"}, ["m", "t"]) is False
+    assert params == {"m": "AL"}
+
+
+def test_bolak_balik_saklar():
+    p = tautan.buat_params({"s": True}, {"s": False})
+    assert p == {"s": "1"}
+    assert tautan.baca_saklar(p, "s", False) is True

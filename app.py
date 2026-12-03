@@ -122,6 +122,14 @@ with st.sidebar:
         "Hitung juga satelit militer non-pengintai", value=tautan.baca_saklar(params_url, "militer", False),
         help="Komunikasi dan navigasi militer (GPS, Beidou, WGS, dsb.) ikut dihitung di papan skor.",
     )
+    # APA: filter aktif ditulis ke URL. MENGAPA: alamat halaman bisa disalin untuk membagikan tampilan ini;
+    # nilai bawaan tidak ditulis supaya tautan tetap pendek.
+    nilai_url = {"area": "indonesia" if area.startswith("Hanya") else "kawasan", "jam": jam_analisis,
+                 "militer": sertakan_militer_lain}
+    bawaan_url = {"area": "indonesia", "jam": 24, "militer": False}
+    tautan.terapkan(st.query_params, tautan.buat_params(nilai_url, bawaan_url), list(bawaan_url))
+    st.caption("🔗 Filter tersimpan di alamat halaman. Salin URL untuk membagikan tampilan ini.")
+
     st.caption("Lintasan dihitung setiap 1 menit dari waktu sekarang, dibulatkan ke 10 menit.")
 
     mode_belajar = st.toggle("🎓 Learning mode", value=False, help="Tampilkan rumus dan potongan kode di setiap bagian.")
