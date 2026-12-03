@@ -6,7 +6,7 @@ yang sudah difilter bisa dibagikan lewat satu tautan, dan tautan rusak tidak mem
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from typing import Any
 
 PEMISAH = ","
@@ -97,3 +97,47 @@ def baca_rentang(params: Mapping[str, Any], kunci: str, minimum: int | float, ma
         return tuple(bawaan)
     a, b = sorted((min(max(a, minimum), maksimum), min(max(b, minimum), maksimum)))
     return (a, b)
+
+
+def format_nilai(nilai: Any) -> str:
+    """Nilai filter -> teks URL: daftar dipisah koma, rentang (tuple 2 angka) pakai "..", angka tanpa nol berlebih."""
+    if isinstance(nilai, bool):
+        return "1" if nilai else "0"
+    if isinstance(nilai, tuple) and len(nilai) == 2:
+        return f"{format_nilai(nilai[0])}{PEMISAH_RENTANG}{format_nilai(nilai[1])}"
+    if isinstance(nilai, (list, tuple, set)):
+        return PEMISAH.join(format_nilai(x) for x in nilai)
+    if isinstance(nilai, float):
+        return f"{nilai:g}"
+    return str(nilai)
+
+
+def _sama(a: Any, b: Any) -> bool:
+    if isinstance(a, list) and isinstance(b, (list, tuple)):
+        return set(map(str, a)) == set(map(str, b)) and len(a) == len(set(map(str, b)))
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return list(a) == list(b)
+    return a == b
+
+
+def buat_params(nilai: Mapping[str, Any], bawaan: Mapping[str, Any]) -> dict[str, str]:
+    """Query params untuk filter aktif. Nilai yang sama dengan bawaan tidak ditulis supaya tautan pendek."""
+    return {k: format_nilai(v) for k, v in nilai.items() if not (k in bawaan and _sama(v, bawaan[k]))}
+
+
+def terapkan(params: MutableMapping[str, Any], baru: Mapping[str, str], kunci: Sequence[str]) -> bool:
+    """Samakan params dengan `baru` untuk kunci yang dikelola; kunci lain tidak disentuh.
+
+    Hanya menulis jika ada perubahan (menulis query params bisa memicu pembaruan URL di peramban).
+    Mengembalikan True jika ada yang berubah.
+    """
+    berubah = False
+    for k in kunci:
+        if k in baru:
+            if _ambil(params, k) != baru[k]:
+                params[k] = baru[k]
+                berubah = True
+        elif k in params:
+            del params[k]
+            berubah = True
+    return berubah
