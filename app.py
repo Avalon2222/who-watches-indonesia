@@ -23,7 +23,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from src import glosarium, klasifikasi, laporan, muat_data, orbit, ringkasan, tautan, wilayah
+from src import aksesibel, glosarium, klasifikasi, laporan, muat_data, orbit, ringkasan, tautan, wilayah
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
 # ----------------------------------------------------------------------------
@@ -247,7 +247,7 @@ with tab_peta:
         c1, c2 = st.columns([3, 1])
         c1.subheader("Siapa yang sedang di atas kita?")
         c2.caption(f"🕒 {wib(waktu_kini)} · {len(df_titik)} satelit tampil")
-        st.plotly_chart(gambar_peta(df_titik, "live"), width="stretch", key="peta_live")
+        aksesibel.tampilkan_grafik(st, "g1", gambar_peta(df_titik, "live"), width="stretch", key="peta_live")
 
         if len(df_titik) == 0:
             st.info("Tidak ada satelit dari kelompok yang dipilih di area ini saat ini. Coba aktifkan kelompok lain di sidebar.")
@@ -264,7 +264,7 @@ with tab_peta:
             color_discrete_map=WARNA_KELOMPOK, category_orders={"negara": urutan, "kelompok": KELOMPOK},
             title="Per negara, saat ini", labels={"jumlah": "Jumlah satelit", "negara": ""},
         )
-        kiri.plotly_chart(rapikan(fig, 380), width="stretch", key="bar_negara_live")
+        aksesibel.tampilkan_grafik(kiri, "g2", rapikan(fig, 380), width="stretch", key="bar_negara_live")
 
         tabel = df_titik.sort_values(["kelompok", "negara", "nama"])[
             ["bendera", "nama", "negara", "operator", "misi", "jenis_orbit", "alt_km", "lat", "lon"]
@@ -336,7 +336,7 @@ with tab_siapa:
         )
         fig.update_traces(textposition="inside")
         c1, c2 = st.columns([3, 2])
-        c1.plotly_chart(rapikan(fig, 480), width="stretch")
+        aksesibel.tampilkan_grafik(c1, "g3", rapikan(fig, 480), width="stretch")
 
         per_misi = asing.groupby(["misi", "operator"])["jumlah_lintasan"].sum().reset_index()
         fig2 = px.bar(
@@ -344,7 +344,7 @@ with tab_siapa:
             title="Per jenis misi dan operator", color_discrete_map=WARNA_OPERATOR, category_orders={"operator": URUTAN_OPERATOR},
             labels={"jumlah_lintasan": "Lintasan", "misi": "", "operator": "Operator"},
         )
-        c2.plotly_chart(rapikan(fig2, 480), width="stretch")
+        aksesibel.tampilkan_grafik(c2, "g4", rapikan(fig2, 480), width="stretch")
 
         # Jumlah satelit unik vs lintasan: supaya adil, tampilkan keduanya
         ringkas_negara = (
@@ -387,7 +387,7 @@ with tab_siapa:
         fig3 = go.Figure(go.Heatmap(z=heat, x=[f"{h:02d}" for h in range(24)], y=urutan[:8], colorscale="YlOrRd",
                                     hovertemplate="%{y} · %{x}:00 WIB · %{z} lintasan<extra></extra>"))
         fig3.update_layout(title="Lintasan per jam (WIB)", xaxis_title="Jam mulai lintasan", yaxis_autorange="reversed")
-        st.plotly_chart(rapikan(fig3, 360), width="stretch")
+        aksesibel.tampilkan_grafik(st, "g5", rapikan(fig3, 360), width="stretch")
 
         st.info(
             "💡 **Pola yang terlihat.** Satelit pencitraan hampir selalu memakai orbit *sun-synchronous*: mereka melintasi "
@@ -449,7 +449,7 @@ with tab_indo:
     c2.metric("Komunikasi (GEO)", int((df_id["misi"] == "Komunikasi").sum()))
     c3.metric("Observasi Bumi (LEO)", int(df_id["pengintai"].sum()))
 
-    st.plotly_chart(gambar_peta(df_id.assign(kelompok="Indonesia").dropna(subset=["lat"]), "indonesia", tinggi=380, zoom=3.0),
+    aksesibel.tampilkan_grafik(st, "g6", gambar_peta(df_id.assign(kelompok="Indonesia").dropna(subset=["lat"]), "indonesia", tinggi=380, zoom=3.0),
                     width="stretch", key="peta_indonesia")
     st.caption("Tujuh satelit komunikasi berjajar di khatulistiwa (GEO, ±35.800 km); dua satelit LAPAN melesat di orbit rendah dan hanya sesekali berada di atas Indonesia.")
 
@@ -477,7 +477,7 @@ with tab_indo:
         text="jumlah",
     )
     fig.update_traces(textposition="outside")
-    st.plotly_chart(rapikan(fig, 560), width="stretch")
+    aksesibel.tampilkan_grafik(st, "g7", rapikan(fig, 560), width="stretch")
     st.info(
         "💡 **Yang menonjol.** Semua satelit Indonesia yang aktif adalah satelit komunikasi komersial di GEO, ditambah dua satelit "
         "observasi LAPAN. Menurut katalog GCAT tidak ada satu pun satelit Indonesia yang dioperasikan militer, sementara "
@@ -518,7 +518,7 @@ with tab_track:
     titik = pos_sat.assign(kelompok=sat["kelompok"]) if len(pos_sat) else pd.DataFrame(columns=pos_semua.columns)
     c1, c2 = st.columns([3, 1])
     with c1:
-        st.plotly_chart(gambar_peta(titik, "track", jejak_df=jejak_df, tinggi=480, zoom=1.3), width="stretch", key="peta_track")
+        aksesibel.tampilkan_grafik(st, "g8", gambar_peta(titik, "track", jejak_df=jejak_df, tinggi=480, zoom=1.3), width="stretch", key="peta_track")
     with c2:
         st.markdown(f"### {sat['bendera']} {sat['nama']}")
         st.markdown(

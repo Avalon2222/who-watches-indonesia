@@ -353,3 +353,32 @@ def deskripsi_grafik(fig, maks: int = 3) -> str:
     else:
         isi = _kalimat_xy(_sumbu_sama(utama, trace_ada))
     return f"{kepala}. {isi}"
+
+
+def tampilkan_grafik(wadah, kunci: str, fig, *, deskripsi: str | None = None,
+                     data: pd.DataFrame | None = None, **kwargs):
+    """Gambar grafik di ``wadah`` (``st`` atau kolom), lalu ringkasan teks + tombol unduh CSV.
+
+    ``kunci`` harus unik per grafik di satu halaman karena dipakai untuk key tombol unduh.
+    ``deskripsi`` dan ``data`` bisa diisi sendiri kalau ringkasan otomatis kurang pas (misalnya
+    diagram jaringan yang koordinatnya tidak bermakna). Nilai kembalian ``plotly_chart`` diteruskan
+    (penting untuk grafik yang memakai ``on_select``).
+    """
+    hasil = wadah.plotly_chart(fig, **kwargs)
+    try:
+        teks = deskripsi if deskripsi is not None else deskripsi_grafik(fig)
+        data = data if data is not None else data_grafik(fig)
+    except Exception:  # ringkasan tidak boleh membuat grafiknya ikut gagal
+        return hasil
+    wadah.caption(f"♿ {teks}")
+    if not data.empty:
+        wadah.download_button(
+            "⬇️ Data grafik (CSV)",
+            csv_bytes(data),
+            file_name=nama_berkas(judul_grafik(fig), cadangan=f"grafik-{kunci}"),
+            mime="text/csv",
+            key=f"unduh_grafik_{kunci}",
+            type="tertiary",
+            on_click="ignore",
+        )
+    return hasil
