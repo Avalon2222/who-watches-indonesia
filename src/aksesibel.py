@@ -1,0 +1,140 @@
+"""Aksesibilitas grafik: data di balik grafik, ringkasan teks, dan unduhan CSV.
+
+Grafik Plotly enak dilihat, tetapi tidak semua orang bisa (atau mau) membacanya secara visual.
+Modul ini mengambil kembali angka dari objek figure supaya bisa diunduh sebagai CSV dan
+diringkas menjadi kalimat biasa yang bisa dibaca screen reader. Semua fungsi di sini murni
+(kecuali ``tampilkan_grafik``) sehingga mudah diuji tanpa Streamlit.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+import numpy as np
+import pandas as pd
+
+TIPE_PETA_TITIK = {"scattergeo", "scattermap", "scattermapbox", "densitymap", "densitymapbox"}
+TIPE_BAGIAN = {"pie", "funnelarea", "treemap", "sunburst", "icicle"}
+
+
+def _daftar(nilai) -> list:
+    """Ubah array Plotly (tuple, ndarray, None) menjadi list biasa."""
+    if nilai is None:
+        return []
+    if isinstance(nilai, np.ndarray):
+        return nilai.tolist()
+    if isinstance(nilai, (list, tuple)):
+        return list(nilai)
+    return [nilai]
+
+
+def bersihkan_html(teks: str | None) -> str:
+    """Buang tag HTML ringan dari judul Plotly (<b>, <br>, <sup>) dan rapikan spasi."""
+    if not teks:
+        return ""
+    teks = re.sub(r"<br\s*/?>", " ", str(teks), flags=re.IGNORECASE)
+    teks = re.sub(r"<[^>]+>", "", teks)
+    return re.sub(r"\s+", " ", teks).strip()
+
+
+def judul_grafik(fig) -> str:
+    """Judul grafik; kalau kosong, pakai judul sumbu ("Y menurut X")."""
+    judul = bersihkan_html(fig.layout.title.text)
+    if judul:
+        return judul
+    sumbu_x = bersihkan_html(getattr(fig.layout.xaxis.title, "text", None))
+    sumbu_y = bersihkan_html(getattr(fig.layout.yaxis.title, "text", None))
+    if sumbu_x and sumbu_y:
+        return f"{sumbu_y} menurut {sumbu_x}"
+    return sumbu_y or sumbu_x
+
+
+def nama_berkas(judul: str | None, ekstensi: str = "csv", cadangan: str = "grafik") -> str:
+    """Nama berkas aman dari judul: huruf kecil ASCII, tanda hubung, maksimal 60 karakter."""
+    teks = unicodedata.normalize("NFKD", bersihkan_html(judul)).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", teks.lower()).strip("-")[:60].strip("-")
+    return f"{slug or cadangan}.{ekstensi.lstrip('.')}"
+
+
+def _seri(trace) -> pd.DataFrame:
+    """Data satu trace dalam bentuk tabel; kolom bergantung pada jenis grafik."""
+    tipe = trace.type
+    if tipe in TIPE_BAGIAN:
+        label = _daftar(trace.labels)
+        nilai = _daftar(getattr(trace, "values", None))
+        if not nilai:
+            nilai = [None] * len(label)
+        data = {"label": label, "nilai": nilai}
+        induk = _daftar(getattr(trace, "parents", None))
+        if induk and len(induk) == len(label):
+            data["induk"] = induk
+        return pd.DataFrame(data)
+    if tipe == "choropleth":
+        return pd.DataFrame({"lokasi": _daftar(trace.locations), "nilai": _daftar(trace.z)})
+    if tipe in TIPE_PETA_TITIK:
+        lat, lon = _daftar(trace.lat), _daftar(trace.lon)
+        if not lat and getattr(trace, "locations", None) is not None:
+            return pd.DataFrame({"lokasi": _daftar(trace.locations)})
+        data = {"lat": lat, "lon": lon}
+        teks = _daftar(getattr(trace, "text", None))
+        if len(teks) == len(lat) and lat:
+            data["teks"] = teks
+        return pd.DataFrame(data)
+    if tipe == "sankey":
+        label = _daftar(trace.node.label)
+        sumber, tujuan = _daftar(trace.link.source), _daftar(trace.link.target)
+        nama = lambda i: label[i] if isinstance(i, (int, np.integer)) and 0 <= i < len(label) else i  # noqa: E731
+        return pd.DataFrame({
+            "dari": [nama(i) for i in sumber],
+            "ke": [nama(i) for i in tujuan],
+            "nilai": _daftar(trace.link.value),
+        })
+    if tipe == "heatmap":
+        z = np.asarray(_daftar(trace.z), dtype=object)
+        if z.ndim != 2 or z.size == 0:
+            return pd.DataFrame(columns=["x", "y", "nilai"])
+        xs = _daftar(trace.x) or list(range(z.shape[1]))
+        ys = _daftar(trace.y) or list(range(z.shape[0]))
+        baris = [(xs[j], ys[i], z[i, j]) for i in range(z.shape[0]) for j in range(z.shape[1])
+                 if i < len(ys) and j < len(xs)]
+        return pd.DataFrame(baris, columns=["x", "y", "nilai"])
+    if tipe == "histogram":
+        return pd.DataFrame({"nilai": _daftar(trace.x) or _daftar(trace.y)})
+    if tipe == "indicator":
+        return pd.DataFrame({"nilai": [trace.value]})
+    if tipe == "candlestick":
+        return pd.DataFrame({
+            "x": _daftar(trace.x), "open": _daftar(trace.open), "high": _daftar(trace.high),
+            "low": _daftar(trace.low), "close": _daftar(trace.close),
+        })
+    xs, ys = _daftar(getattr(trace, "x", None)), _daftar(getattr(trace, "y", None))
+    if not xs and not ys:
+        return pd.DataFrame(columns=["x", "y"])
+    if not xs:
+        xs = list(range(len(ys)))
+    if not ys:
+        ys = [None] * len(xs)
+    n = min(len(xs), len(ys))
+    return pd.DataFrame({"x": xs[:n], "y": ys[:n]})
+
+
+def data_grafik(fig) -> pd.DataFrame:
+    """Gabungkan data semua trace; kolom ``seri`` ditambahkan kalau ada lebih dari satu trace."""
+    potongan = []
+    for i, trace in enumerate(fig.data):
+        df = _seri(trace)
+        if df.empty:
+            continue
+        df.insert(0, "seri", bersihkan_html(trace.name) or f"{trace.type} {i + 1}")
+        potongan.append(df)
+    if not potongan:
+        return pd.DataFrame()
+    hasil = pd.concat(potongan, ignore_index=True)
+    if hasil["seri"].nunique() == 1 and len(potongan) == 1:
+        hasil = hasil.drop(columns="seri")
+    return hasil
+
+
+def csv_bytes(df: pd.DataFrame) -> bytes:
+    """CSV UTF-8 dengan BOM supaya huruf beraksen tetap rapi saat dibuka di Excel."""
+    return df.to_csv(index=False).encode("utf-8-sig")
