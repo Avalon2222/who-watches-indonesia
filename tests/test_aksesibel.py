@@ -61,3 +61,82 @@ def test_figure_kosong_dan_csv_ber_bom():
     isi = ak.csv_bytes(pd.DataFrame({"nama": ["Médan"]}))
     assert isi.startswith(b"\xef\xbb\xbf")
     assert "Médan" in isi.decode("utf-8-sig")
+
+
+def test_format_angka_gaya_indonesia():
+    assert ak.format_angka(1234567) == "1.234.567"
+    assert ak.format_angka(2024) == "2024"
+    assert ak.format_angka(3.14159) == "3,14"
+    assert ak.format_angka(2.0) == "2"
+    assert ak.format_angka(float("nan")) == "-"
+    assert ak.format_angka("abc") == "abc"
+
+
+def test_tren_naik_turun_datar():
+    assert ak.tren([1, 2, 3, 4]) == "naik"
+    assert ak.tren([10, 8, 5]) == "turun"
+    assert ak.tren([100, 120, 101]) == "cenderung datar"
+    assert ak.tren([1, 2]) == ""
+
+
+def test_deskripsi_garis_sebut_puncak_dan_tren():
+    df = pd.DataFrame({"tanggal": pd.date_range("2024-01-01", periods=4), "harga": [10, 30, 20, 40]})
+    teks = ak.deskripsi_grafik(px.line(df, x="tanggal", y="harga", title="Harga harian"))
+    assert teks.startswith('Grafik garis "Harga harian".')
+    assert "Tertinggi 40 (2024-01-04)" in teks
+    assert "terendah 10 (2024-01-01)" in teks
+    assert "naik" in teks
+
+
+def test_deskripsi_batang_horizontal_pakai_sumbu_x_sebagai_nilai():
+    df = pd.DataFrame({"negara": ["A", "B", "C"], "jumlah": [5, 50, 1]})
+    teks = ak.deskripsi_grafik(px.bar(df, x="jumlah", y="negara", orientation="h"))
+    assert "Tertinggi 50 (B)" in teks
+    assert "terendah 1 (C)" in teks
+    assert "Secara umum" not in teks
+
+
+def test_deskripsi_pie_dan_choropleth():
+    pie = go.Figure(go.Pie(labels=["A", "B", "C"], values=[1, 6, 3]), layout={"title": "Porsi"})
+    assert ak.deskripsi_grafik(pie) == 'Grafik lingkaran "Porsi". 3 bagian. Terbesar: B 6 (60%), C 3 (30%), A 1 (10%).'
+    peta = go.Figure(go.Choropleth(locations=["IDN", "MYS"], z=[10, 4]))
+    assert "Tertinggi IDN (10), terendah MYS (4)" in ak.deskripsi_grafik(peta)
+
+
+def test_deskripsi_banyak_seri_cari_puncak_di_semua_seri():
+    df = pd.DataFrame({"x": [1, 2, 3, 1], "y": [1, 2, 3, 9], "grup": ["a", "a", "a", "b"]})
+    teks = ak.deskripsi_grafik(px.line(df, x="x", y="y", color="grup"))
+    assert "dengan 2 seri" in teks
+    assert "Tertinggi 9 (1, b)" in teks
+    assert "terendah 1 (1, a)" in teks
+    assert 'Seri "a" secara umum naik' in teks
+    assert ak.deskripsi_grafik(go.Figure()) == "Grafik belum berisi data."
+
+
+def test_deskripsi_dua_sumbu_tidak_dicampur():
+    fig = go.Figure([go.Scatter(x=[1, 2, 3], y=[10, 20, 30], mode="lines", name="harga"),
+                     go.Bar(x=[1, 2], y=[5000, 1], name="volume", yaxis="y2")])
+    fig.update_layout(yaxis2={"overlaying": "y", "side": "right"})
+    teks = ak.deskripsi_grafik(fig)
+    assert "Tertinggi 30 (3)" in teks
+    assert "5000" not in teks
+
+
+def test_deskripsi_jenis_campuran_dan_jaringan():
+    fig = go.Figure([go.Bar(x=["a", "b"], y=[1, 2], name="batang"),
+                     go.Scatter(x=["a", "b"], y=[2, 1], mode="lines", name="garis"),
+                     go.Scatter(x=["a"], y=[3], mode="markers", name="titik")])
+    assert ak.deskripsi_grafik(fig).startswith("Grafik batang, garis, dan titik dengan 3 seri.")
+    jaringan = go.Figure([go.Scatter(x=[0, 1, None], y=[0, 1, None], mode="lines"),
+                          go.Scatter(x=[0, 1], y=[0, 1], mode="markers+text", text=["A", "B"])])
+    jaringan.update_xaxes(visible=False)
+    jaringan.update_yaxes(visible=False)
+    assert ak.deskripsi_grafik(jaringan).endswith("Diagram tanpa sumbu angka (misalnya jaringan) dengan 2 simpul.")
+
+
+def test_deskripsi_histogram_dan_sankey():
+    hist = go.Figure(go.Histogram(x=[1, 2, 2, 3, 10]))
+    assert "5 nilai, rentang 1 sampai 10, median 2" in ak.deskripsi_grafik(hist)
+    sankey = go.Figure(go.Sankey(node={"label": ["A", "B", "C"]},
+                                 link={"source": [0, 0], "target": [1, 2], "value": [5, 3]}))
+    assert "Terbesar A ke B (5)" in ak.deskripsi_grafik(sankey)
