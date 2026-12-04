@@ -140,3 +140,49 @@ def test_deskripsi_histogram_dan_sankey():
     sankey = go.Figure(go.Sankey(node={"label": ["A", "B", "C"]},
                                  link={"source": [0, 0], "target": [1, 2], "value": [5, 3]}))
     assert "Terbesar A ke B (5)" in ak.deskripsi_grafik(sankey)
+
+
+class WadahPalsu:
+    """Pengganti st/kolom Streamlit yang hanya mencatat panggilan."""
+
+    def __init__(self):
+        self.panggilan = []
+
+    def plotly_chart(self, fig, **kwargs):
+        self.panggilan.append(("plotly_chart", kwargs))
+        return "hasil-chart"
+
+    def caption(self, teks):
+        self.panggilan.append(("caption", teks))
+
+    def download_button(self, label, data, **kwargs):
+        self.panggilan.append(("download_button", kwargs))
+
+
+def test_tampilkan_grafik_tambah_ringkasan_dan_unduhan():
+    wadah = WadahPalsu()
+    fig = px.bar(pd.DataFrame({"k": ["a", "b"], "v": [1, 2]}), x="k", y="v", title="Uji")
+    hasil = ak.tampilkan_grafik(wadah, "uji", fig, width="stretch")
+    assert hasil == "hasil-chart"
+    nama = [p[0] for p in wadah.panggilan]
+    assert nama == ["plotly_chart", "caption", "download_button"]
+    assert wadah.panggilan[0][1] == {"width": "stretch"}
+    assert wadah.panggilan[1][1].startswith("♿ Grafik batang")
+    unduh = wadah.panggilan[2][1]
+    assert unduh["file_name"] == "uji.csv"
+    assert unduh["key"] == "unduh_grafik_uji"
+
+
+def test_tampilkan_grafik_kosong_tanpa_tombol_unduh():
+    wadah = WadahPalsu()
+    ak.tampilkan_grafik(wadah, "kosong", go.Figure())
+    assert [p[0] for p in wadah.panggilan] == ["plotly_chart", "caption"]
+
+
+def test_tampilkan_grafik_bisa_pakai_deskripsi_dan_data_sendiri():
+    wadah = WadahPalsu()
+    fig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1], mode="markers"))
+    ak.tampilkan_grafik(wadah, "jaringan", fig, deskripsi="Graf berisi 2 simpul.",
+                        data=pd.DataFrame({"dari": ["A"], "ke": ["B"]}))
+    assert wadah.panggilan[1] == ("caption", "♿ Graf berisi 2 simpul.")
+    assert wadah.panggilan[2][1]["file_name"] == "grafik-jaringan.csv"
