@@ -57,6 +57,16 @@ def nama_berkas(judul: str | None, ekstensi: str = "csv", cadangan: str = "grafi
     return f"{slug or cadangan}.{ekstensi.lstrip('.')}"
 
 
+def konfigurasi_grafik(fig, kunci: str, skala: int = 2) -> dict:
+    """Pengaturan toolbar Plotly untuk satu grafik.
+
+    Tombol kamera menyimpan PNG dua kali lebih tajam (cocok untuk slide atau laporan) dengan nama
+    berkas dari judul grafik, bukan "newplot.png". Logo Plotly disembunyikan supaya toolbar lebih ringkas.
+    """
+    nama = nama_berkas(judul_grafik(fig), "png", cadangan=f"grafik-{kunci}").removesuffix(".png")
+    return {"displaylogo": False, "toImageButtonOptions": {"format": "png", "filename": nama, "scale": skala}}
+
+
 def _seri(trace) -> pd.DataFrame:
     """Data satu trace dalam bentuk tabel; kolom bergantung pada jenis grafik."""
     tipe = trace.type
@@ -359,12 +369,16 @@ def tampilkan_grafik(wadah, kunci: str, fig, *, deskripsi: str | None = None,
                      data: pd.DataFrame | None = None, **kwargs):
     """Gambar grafik di ``wadah`` (``st`` atau kolom), lalu ringkasan teks + tombol unduh CSV.
 
+    Toolbar grafik memakai :func:`konfigurasi_grafik`, jadi tombol kamera langsung menyimpan PNG rapi.
+
     ``kunci`` harus unik per grafik di satu halaman karena dipakai untuk key tombol unduh.
     ``deskripsi`` dan ``data`` bisa diisi sendiri kalau ringkasan otomatis kurang pas (misalnya
     diagram jaringan yang koordinatnya tidak bermakna). Nilai kembalian ``plotly_chart`` diteruskan
     (penting untuk grafik yang memakai ``on_select``).
     """
-    hasil = wadah.plotly_chart(fig, **kwargs)
+    # ``config`` dari pemanggil tetap menang kalau ada kunci yang sama.
+    config = {**konfigurasi_grafik(fig, kunci), **(kwargs.pop("config", None) or {})}
+    hasil = wadah.plotly_chart(fig, config=config, **kwargs)
     try:
         teks = deskripsi if deskripsi is not None else deskripsi_grafik(fig)
         data = data if data is not None else data_grafik(fig)

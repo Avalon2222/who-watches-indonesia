@@ -166,7 +166,8 @@ def test_tampilkan_grafik_tambah_ringkasan_dan_unduhan():
     assert hasil == "hasil-chart"
     nama = [p[0] for p in wadah.panggilan]
     assert nama == ["plotly_chart", "caption", "download_button"]
-    assert wadah.panggilan[0][1] == {"width": "stretch"}
+    assert wadah.panggilan[0][1]["width"] == "stretch"
+    assert wadah.panggilan[0][1]["config"]["toImageButtonOptions"]["filename"] == "uji"
     assert wadah.panggilan[1][1].startswith("♿ Grafik batang")
     unduh = wadah.panggilan[2][1]
     assert unduh["file_name"] == "uji.csv"
@@ -186,3 +187,24 @@ def test_tampilkan_grafik_bisa_pakai_deskripsi_dan_data_sendiri():
                         data=pd.DataFrame({"dari": ["A"], "ke": ["B"]}))
     assert wadah.panggilan[1] == ("caption", "♿ Graf berisi 2 simpul.")
     assert wadah.panggilan[2][1]["file_name"] == "grafik-jaringan.csv"
+
+
+def test_konfigurasi_grafik_png_pakai_judul():
+    fig = px.bar(pd.DataFrame({"k": ["a"], "v": [1]}), x="k", y="v", title="<b>Ekspor</b> Nikel 2024")
+    config = ak.konfigurasi_grafik(fig, "nikel")
+    assert config["displaylogo"] is False
+    assert config["toImageButtonOptions"] == {"format": "png", "filename": "ekspor-nikel-2024", "scale": 2}
+
+
+def test_konfigurasi_grafik_tanpa_judul_pakai_kunci():
+    config = ak.konfigurasi_grafik(go.Figure(), "peta-utama", skala=3)
+    assert config["toImageButtonOptions"]["filename"] == "grafik-peta-utama"
+    assert config["toImageButtonOptions"]["scale"] == 3
+
+
+def test_tampilkan_grafik_config_pemanggil_tetap_dipakai():
+    wadah = WadahPalsu()
+    ak.tampilkan_grafik(wadah, "x", go.Figure(), config={"scrollZoom": True, "displaylogo": True})
+    config = wadah.panggilan[0][1]["config"]
+    assert config["scrollZoom"] is True and config["displaylogo"] is True
+    assert config["toImageButtonOptions"]["filename"] == "grafik-x"
