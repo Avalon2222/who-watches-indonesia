@@ -23,7 +23,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from src import aksesibel, glosarium, klasifikasi, laporan, muat_data, orbit, ringkasan, tautan, wilayah
+from src import aksesibel, glosarium, kesegaran, klasifikasi, laporan, muat_data, orbit, ringkasan, tautan, wilayah
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
 # ----------------------------------------------------------------------------
@@ -194,6 +194,15 @@ k5.metric(
     help="Negara dengan jumlah lintasan satelit pengintai (pencitraan, radar, SIGINT, peringatan dini) terbanyak di jendela analisis",
 )
 st.caption(f"Posisi dihitung untuk {wib(sekarang)} ({sekarang:%H:%M} UTC). " + DISCLAIMER)
+
+# APA: tanggal terakhir tiap dataset + umurnya, ringkasannya tampil di sidebar.
+# MENGAPA: pembaca langsung tahu seberapa baru data yang dilihat, dan pipeline pembaruan
+# yang macet cepat terlihat.
+KESEGARAN = [
+    kesegaran.ringkas_dataset(f"Orbit TLE ({sumber_tle})", [waktu_tle], "harian", baris=len(df_semua)),
+    kesegaran.ringkas_dataset("Katalog GCAT", [muat_data.tanggal_katalog()], "statis", baris=len(df_semua)),
+]
+st.sidebar.caption(kesegaran.teks_lencana(KESEGARAN[0]))
 
 # ----------------------------------------------------------------------------
 # 5. TAB
@@ -631,6 +640,12 @@ with tab_data:
 
 # ---------------------------------------------------------------- 5f. HOW IT WORKS
 with tab_cara:
+    # APA: cakupan dan umur setiap dataset. MENGAPA: rincian dari lencana 🕒 di sidebar.
+    with st.expander("📅 Cakupan & kesegaran data"):
+        st.caption("Tanggal terakhir tiap dataset dibanding hari ini. Status mengikuti jadwal pembaruan sumbernya: "
+                   "🟢 sesuai jadwal, 🟡 mulai terlambat, 🔴 jauh lewat jadwal, ⚪ arsip yang memang tidak diperbarui.")
+        st.dataframe(kesegaran.tabel_kesegaran(KESEGARAN), hide_index=True, width="stretch")
+
     # APA: glosarium yang bisa dicari. MENGAPA: banyak singkatan teknis; pembaca baru bisa langsung mencari artinya.
     with st.expander("📖 Glosarium istilah"):
         kueri_istilah = st.text_input("Cari istilah", placeholder="contoh: TLE", key="cari_istilah")
