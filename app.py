@@ -23,7 +23,9 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from src import aksesibel, glosarium, kesegaran, klasifikasi, laporan, muat_data, orbit, ringkasan, tautan, wilayah
+from src import (
+    aksesibel, glosarium, kesegaran, klasifikasi, laporan, muat_data, orbit, panduan, ringkasan, tautan, wilayah,
+)
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
 # ----------------------------------------------------------------------------
@@ -203,13 +205,23 @@ KESEGARAN = [
     kesegaran.ringkas_dataset("Katalog GCAT", [muat_data.tanggal_katalog()], "statis", baris=len(df_semua)),
 ]
 st.sidebar.caption(kesegaran.teks_lencana(KESEGARAN[0]))
+tampil_tips = st.sidebar.toggle("💡 Tips per tab", value=True,
+                                 help="Satu tips singkat di atas setiap tab, berganti setiap hari.")
+
+
+def tampilkan_tip(label: str) -> None:
+    """Satu tips singkat di atas tab, berganti setiap hari (lihat src/panduan.py)."""
+    tip = panduan.tip_hari_ini(label) if tampil_tips else None
+    if tip:
+        st.caption(panduan.teks_tip(tip))
+
 
 # ----------------------------------------------------------------------------
 # 5. TAB
 # ----------------------------------------------------------------------------
-tab_peta, tab_siapa, tab_indo, tab_track, tab_data, tab_cara = st.tabs(
-    ["🛰️ Live map", "👁️ Who's watching", "🇮🇩 Satelit Indonesia", "📡 Track a satellite", "📋 Data & Sources", "🧭 How it works"]
-)
+LABEL_TAB = ["🛰️ Live map", "👁️ Who's watching", "🇮🇩 Satelit Indonesia", "📡 Track a satellite",
+             "📋 Data & Sources", "🧭 How it works"]
+tab_peta, tab_siapa, tab_indo, tab_track, tab_data, tab_cara = st.tabs(LABEL_TAB)
 
 
 # ---------------------------------------------------------------- 5a. LIVE MAP
@@ -245,6 +257,7 @@ def gambar_peta(df_titik: pd.DataFrame, judul: str, jejak_df: pd.DataFrame | Non
 
 
 with tab_peta:
+    tampilkan_tip(LABEL_TAB[0])
     @st.fragment(run_every="30s" if auto_refresh else None)
     def bagian_live_map():
         waktu_kini = datetime.now(timezone.utc).replace(microsecond=0)
@@ -322,6 +335,7 @@ Kode lengkapnya ada di `src/orbit.py` dan `src/wilayah.py`, keduanya diuji di `t
 
 # ---------------------------------------------------------------- 5b. WHO'S WATCHING
 with tab_siapa:
+    tampilkan_tip(LABEL_TAB[1])
     st.subheader(f"Negara mana yang paling sering melintas di atas Indonesia? ({jam_analisis} jam ke depan)")
     st.caption(
         "Yang dihitung: satelit **pengintai** (pencitraan optik, radar, intai sinyal, peringatan dini), militer maupun sipil/komersial"
@@ -446,6 +460,7 @@ Itu kompromi yang disengaja supaya seluruh perhitungan selesai dalam 2-3 detik.
 
 # ---------------------------------------------------------------- 5c. SATELIT INDONESIA
 with tab_indo:
+    tampilkan_tip(LABEL_TAB[2])
     st.subheader("Satelit Indonesia yang masih aktif")
     df_id = df_semua[df_semua["kelompok"] == "Indonesia"].merge(
         muat_data.muat_catatan_indonesia(), on="norad", how="left", suffixes=("", "_catatan")
@@ -513,6 +528,7 @@ Satelit LEO LAPAN-A3 di 500 km menempuh satu putaran dalam ±95 menit (≈15 put
 
 # ---------------------------------------------------------------- 5d. TRACK A SATELLITE
 with tab_track:
+    tampilkan_tip(LABEL_TAB[3])
     st.subheader("Lacak satu satelit")
     kandidat = df_pemantau.sort_values(["kelompok", "negara", "nama"])
     label = kandidat["bendera"] + " " + kandidat["nama"] + " · " + kandidat["negara"] + " · " + kandidat["misi"]
@@ -572,6 +588,7 @@ bergeser ke barat. Inilah alasan satelit LEO hanya "mampir" di atas Indonesia be
 
 # ---------------------------------------------------------------- 5e. DATA & SOURCES
 with tab_data:
+    tampilkan_tip(LABEL_TAB[4])
     st.subheader("Data & sumber")
     st.markdown(
         f"""
@@ -640,6 +657,7 @@ with tab_data:
 
 # ---------------------------------------------------------------- 5f. HOW IT WORKS
 with tab_cara:
+    tampilkan_tip(LABEL_TAB[5])
     # APA: cakupan dan umur setiap dataset. MENGAPA: rincian dari lencana 🕒 di sidebar.
     with st.expander("📅 Cakupan & kesegaran data"):
         st.caption("Tanggal terakhir tiap dataset dibanding hari ini. Status mengikuti jadwal pembaruan sumbernya: "

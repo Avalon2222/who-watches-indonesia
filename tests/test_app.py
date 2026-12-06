@@ -1,0 +1,38 @@
+"""Smoke test aplikasi: berjalan tanpa error dan setiap tab menampilkan tips hari ini."""
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+APP = str(Path(__file__).resolve().parents[1] / "app.py")
+
+
+@pytest.fixture(scope="module")
+def app():
+    at = AppTest.from_file(APP, default_timeout=180)
+    at.run()
+    return at
+
+
+def test_app_jalan_tanpa_error(app):
+    assert not app.exception, [e.value for e in app.exception]
+
+
+def tips_di(blok) -> list[str]:
+    return [c.value for c in blok.caption if c.value.startswith("💡")]
+
+
+def test_setiap_tab_punya_tips_hari_ini(app):
+    from src import panduan
+    tab_utama = [t for t in app.tabs if panduan.tips_untuk(t.label)]
+    assert len(tab_utama) >= 4
+    for tab in tab_utama:
+        assert tips_di(tab) == [panduan.teks_tip(panduan.tip_hari_ini(tab.label))], tab.label
+
+
+def test_tips_bisa_dimatikan(app):
+    # sengaja tes terakhir: mengubah fixture app yang dipakai bersama
+    saklar = next(t for t in app.sidebar.toggle if t.label == "💡 Tips per tab")
+    saklar.set_value(False).run()
+    assert not app.exception
+    assert tips_di(app) == []
