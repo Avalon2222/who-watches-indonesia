@@ -30,6 +30,14 @@ def test_setiap_tab_punya_tips_hari_ini(app):
         assert tips_di(tab) == [panduan.teks_tip(panduan.tip_hari_ini(tab.label))], tab.label
 
 
+def test_semua_tips_terkumpul_di_satu_expander(app):
+    from src import panduan
+    ekspander = [e for e in app.expander if e.label == "💡 Semua tips"]
+    assert len(ekspander) == 1
+    label = [t.label for t in app.tabs if panduan.tips_untuk(t.label)]
+    assert ekspander[0].markdown[0].value == panduan.tips_markdown(label)
+
+
 def test_tips_bisa_dimatikan(app):
     # sengaja tes terakhir: mengubah fixture app yang dipakai bersama
     saklar = next(t for t in app.sidebar.toggle if t.label == "💡 Tips per tab")
