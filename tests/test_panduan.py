@@ -98,3 +98,17 @@ def test_tips_aplikasi_rapi():
         for tip in daftar:
             assert tip[0].isupper() or not tip[0].isalpha(), tip
             assert tip.endswith("."), tip
+
+
+def test_tips_markdown_ikut_urutan_tab():
+    from src.panduan import tips_markdown
+    md = tips_markdown(["📋 Data & Sumber", "🗺️ Peta", "🔮 Ramalan"], CONTOH)
+    assert md.index("**📋 Data & Sumber**") < md.index("**🗺️ Peta**")
+    assert "- Unduh CSV." in md
+    assert "Ramalan" not in md
+    assert md.count("\n- ") == 4
+
+
+def test_tips_markdown_kosong():
+    from src.panduan import tips_markdown
+    assert tips_markdown([], CONTOH) == ""

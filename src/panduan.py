@@ -117,3 +117,13 @@ def periksa_tips(tips: Mapping[str, Sequence[str]], halaman: Iterable[str]) -> l
                 masalah.append(f"Tips ganda di '{nama}': {bersih}")
             terlihat.add(bersih.casefold())
     return masalah
+
+
+def tips_markdown(halaman: Sequence[str], tips: Mapping[str, Sequence[str]] = TIPS) -> str:
+    """Semua tips dalam Markdown, satu judul per tab sesuai urutan dan label tab (lengkap dengan ikon)."""
+    bagian = []
+    for label in halaman:
+        daftar = tips_untuk(label, tips)
+        if daftar:
+            bagian.append(f"**{label.strip()}**\n" + "\n".join(f"- {t}" for t in daftar))
+    return "\n\n".join(bagian)
