@@ -40,6 +40,16 @@ lewat CelesTrak, dan katalog GCAT mencatat negara, operator, dan misi setiap obj
 semua posisi bisa dihitung sendiri, tanpa API berbayar. Proyek ini sekaligus menjadi latihan mekanika orbit dasar,
 vektorisasi numpy untuk jutaan titik, dan uji titik-di-dalam-poligon.
 
+## 🚀 Mulai dari sini
+
+**Satelit negara mana saja yang melintas di atas Indonesia?** Buka aplikasinya, lalu coba tiga langkah ini:
+
+1. **🛰️ Live map**: Lihat posisi satelit terkini, lalu nyalakan 🔄 Auto-refresh di sidebar supaya posisinya bergerak.
+2. **👁️ Who's watching**: Lihat negara pemilik satelit yang paling sering lewat dan bandingkan dua negara.
+3. **📡 Track a satellite**: Pilih satu satelit untuk melihat jejak daratnya dan ke mana satelit itu akan lewat.
+
+Langkah yang sama juga tampil di aplikasi, di expander **🚀 Mulai dari sini** di atas deretan tab.
+
 ## Fitur
 
 | Tab | Isi |
