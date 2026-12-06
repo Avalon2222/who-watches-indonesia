@@ -38,6 +38,15 @@ def test_semua_tips_terkumpul_di_satu_expander(app):
     assert ekspander[0].markdown[0].value == panduan.tips_markdown(label)
 
 
+def test_mulai_dari_sini_menunjuk_tab_yang_ada(app):
+    from src import mulai_cepat
+    ekspander = [e for e in app.expander if e.label == mulai_cepat.JUDUL]
+    assert len(ekspander) == 1
+    harapan = mulai_cepat.teks_mulai([t.label for t in app.tabs])
+    assert harapan
+    assert ekspander[0].markdown[0].value == harapan
+
+
 def test_tips_bisa_dimatikan(app):
     # sengaja tes terakhir: mengubah fixture app yang dipakai bersama
     saklar = next(t for t in app.sidebar.toggle if t.label == "💡 Tips per tab")
