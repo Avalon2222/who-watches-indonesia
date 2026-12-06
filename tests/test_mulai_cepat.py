@@ -79,3 +79,11 @@ def test_teks_mulai_aplikasi_ini():
     assert teks.startswith(f"**{mulai.PERTANYAAN}** Coba tiga langkah ini:")
     for kunci, isi in mulai.LANGKAH:
         assert f"**{mulai.cari_label(kunci, LABEL)}**: {isi}" in teks
+
+
+def test_readme_memuat_langkah_yang_sama():
+    readme = (AKAR / "README.md").read_text(encoding="utf-8")
+    assert "## 🚀 Mulai dari sini" in readme
+    assert f"**{mulai.PERTANYAAN}**" in readme
+    for i, (label, isi) in enumerate(mulai.langkah_mulai(LABEL), start=1):
+        assert f"{i}. **{label}**: {isi}" in readme
