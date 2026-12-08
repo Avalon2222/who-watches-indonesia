@@ -1,6 +1,7 @@
 """Tes kutipan: format APA dan BibTeX, kunci unik, pemeriksaan metadata, dan isi CITATION.cff."""
 import re
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -131,3 +132,18 @@ def test_teks_cff_aman_untuk_tanda_kutip():
     assert "references:\n  - type: data\n" in teks
     assert "    year: 2025" in teks
     assert teks.endswith("\n")
+
+
+AKAR = Path(__file__).resolve().parents[1]
+
+
+def test_citation_cff_sinkron_dengan_modul():
+    assert (AKAR / "CITATION.cff").read_text(encoding="utf-8") == sitasi.teks_cff()
+
+
+def test_readme_memuat_kutipan_dan_semua_sumber():
+    readme = (AKAR / "README.md").read_text(encoding="utf-8")
+    assert "## 📚 Cara mengutip" in readme
+    assert sitasi.sitasi_proyek("APA") in readme
+    for sumber in sitasi.SUMBER:
+        assert sumber.url in readme, sumber.kunci

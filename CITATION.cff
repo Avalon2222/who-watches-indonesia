@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use this app, its code, or its numbers, please cite it as below and credit the original data sources listed in references."
+type: software
+title: "Who Watches Indonesia"
+abstract: "Look up. Someone is already looking down. Peta live satelit di atas Indonesia: satelit Indonesia vs asing, siapa yang paling sering mengintai, dan jam berapa. Python · sgp4 · Plotly · Streamlit"
+authors:
+  - alias: "Avalon2222"
+repository-code: "https://github.com/Avalon2222/who-watches-indonesia"
+url: "https://who-watches-indonesia.streamlit.app"
+license: MIT
+date-released: "2026-11-02"
+keywords:
+  - "defense"
+  - "geospatial"
+  - "indonesia"
+  - "open-data"
+  - "orbital-mechanics"
+  - "plotly"
+  - "python"
+  - "satellite"
+references:
+  - type: data
+    title: "CelesTrak GP element sets, grup active"
+    authors:
+      - name: "CelesTrak"
+    url: "https://celestrak.org/NORAD/elements/"
+  - type: data
+    title: "General Catalog of Artificial Space Objects (GCAT)"
+    authors:
+      - name: "Jonathan C. McDowell"
+    url: "https://planet4589.org/space/gcat/"

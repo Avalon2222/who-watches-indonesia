@@ -160,6 +160,19 @@ who-watches-indonesia/
 - Riwayat: simpan papan skor harian untuk melihat tren bulanan.
 - Jadwal visibilitas: kapan sebuah satelit bisa dilihat mata telanjang dari kota tertentu.
 
+## 📚 Cara mengutip
+
+Kalau angka, grafik, atau kode dari proyek ini kamu pakai di tulisan, presentasi, atau laporan, kutip seperti ini (gaya APA):
+
+> Avalon2222. (2026). Who Watches Indonesia [Perangkat lunak]. GitHub. https://github.com/Avalon2222/who-watches-indonesia. Aplikasi web: https://who-watches-indonesia.streamlit.app.
+
+Versi BibTeX, kutipan untuk setiap sumber data, dan tombol unduh `.bib` ada di aplikasi, bagian **📚 Cara mengutip** (satu tempat dengan glosarium). GitHub juga membaca [`CITATION.cff`](CITATION.cff), jadi tombol **Cite this repository** di sidebar repo langsung memberi format APA dan BibTeX.
+
+Yang paling penting tetap sumber aslinya. Sebutkan juga:
+
+- [CelesTrak GP element sets, grup active](https://celestrak.org/NORAD/elements/), CelesTrak. Lisensi: Bebas dengan atribusi CelesTrak
+- [General Catalog of Artificial Space Objects (GCAT)](https://planet4589.org/space/gcat/), Jonathan C. McDowell. Lisensi: CC BY 4.0
+
 ## Lisensi
 
 Kode: MIT. Data mengikuti lisensi sumber masing-masing (lihat `data/SUMBER_DATA.md`).
