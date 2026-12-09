@@ -160,6 +160,21 @@ who-watches-indonesia/
 - Riwayat: simpan papan skor harian untuk melihat tren bulanan.
 - Jadwal visibilitas: kapan sebuah satelit bisa dilihat mata telanjang dari kota tertentu.
 
+## 🔄 Apa yang berubah sejak cuplikan terakhir
+
+Berkas di `data/` bisa berubah tanpa terasa, apalagi yang diperbarui otomatis. `data/cuplikan_data.json`
+menyimpan cuplikan setiap berkas data pada satu titik waktu: jumlah baris, daftar kolom, ukuran, dan sidik
+SHA-256 isinya. Bagian **🔄 Apa yang berubah sejak cuplikan terakhir** di tab penjelasan membandingkan data
+yang sedang dipakai aplikasi dengan cuplikan itu, lalu menandai berkas yang baru, hilang, bertambah atau
+berkurang baris, dan kolom yang berubah.
+
+Setelah data baru diperiksa, perbarui cuplikannya:
+
+```bash
+python -m src.cuplikan          # tulis cuplikan baru
+python -m src.cuplikan --cek    # hanya tampilkan perbedaan (keluar 1 kalau ada yang berubah)
+```
+
 ## 📚 Cara mengutip
 
 Kalau angka, grafik, atau kode dari proyek ini kamu pakai di tulisan, presentasi, atau laporan, kutip seperti ini (gaya APA):
