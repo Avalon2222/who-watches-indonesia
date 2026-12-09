@@ -193,3 +193,10 @@ def test_main_cek_tanpa_menulis_dan_tulis_cuplikan(tmp_path, monkeypatch, capsys
     assert cuplikan.main(["--cek"]) == 1
     keluaran = capsys.readouterr().out
     assert "1 berubah" in keluaran and "harga.csv: +1 baris" in keluaran
+
+
+def test_readme_menjelaskan_cuplikan_data():
+    readme = (cuplikan.AKAR / "README.md").read_text(encoding="utf-8")
+    bagian = readme.split("## 🔄 Apa yang berubah")[1].split("\n## ")[0]
+    assert "data/cuplikan_data.json" in bagian
+    assert "python -m src.cuplikan" in bagian and "--cek" in bagian
