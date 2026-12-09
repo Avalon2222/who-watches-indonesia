@@ -165,3 +165,31 @@ def test_tabel_perubahan_satu_baris_per_berkas():
     assert list(tabel[0]) == ["Berkas", "Status", "Baris lama", "Baris baru", "Δ baris", "Ukuran", "Keterangan"]
     assert tabel[0]["Status"] == "❌ hilang" and tabel[0]["Ukuran"] == "10 B"
     assert tabel[1]["Δ baris"] == 2 and tabel[1]["Ukuran"] == "3,0 MB" and tabel[1]["Status"] == "✏️ berubah"
+
+
+def test_cuplikan_repo_tersimpan_dan_mencakup_semua_berkas_data():
+    tersimpan = cuplikan.muat_cuplikan()
+    assert tersimpan is not None, "jalankan `python -m src.cuplikan`"
+    datetime.fromisoformat(tersimpan["dibuat"])
+    assert set(tersimpan["berkas"]) == {p.relative_to(cuplikan.FOLDER_DATA).as_posix() for p in cuplikan.daftar_berkas()}
+    assert cuplikan.NAMA_CUPLIKAN not in tersimpan["berkas"]
+    for nama, isi in tersimpan["berkas"].items():
+        assert isi["nama"] == nama and len(isi["sidik"]) == 12 and isi["ukuran"] > 0, nama
+
+
+def test_main_cek_tanpa_menulis_dan_tulis_cuplikan(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cuplikan, "FOLDER_DATA", tmp_path)
+    monkeypatch.setattr(cuplikan, "BERKAS_CUPLIKAN", tmp_path / cuplikan.NAMA_CUPLIKAN)
+    monkeypatch.setattr(cuplikan, "AKAR", tmp_path.parent)
+    tulis_csv(tmp_path / "harga.csv", ["tanggal", "harga"], [("2026-01-01", 1)])
+    assert cuplikan.main(["--cek"]) == 1
+    assert cuplikan.TANPA_CUPLIKAN in capsys.readouterr().out
+    assert not (tmp_path / cuplikan.NAMA_CUPLIKAN).exists()
+    assert cuplikan.main([]) == 0
+    assert "Cuplikan ditulis" in capsys.readouterr().out
+    assert cuplikan.main(["--cek"]) == 0
+    assert "Semua 1 berkas data sama" in capsys.readouterr().out
+    tulis_csv(tmp_path / "harga.csv", ["tanggal", "harga"], [("2026-01-01", 1), ("2026-01-02", 2)])
+    assert cuplikan.main(["--cek"]) == 1
+    keluaran = capsys.readouterr().out
+    assert "1 berubah" in keluaran and "harga.csv: +1 baris" in keluaran

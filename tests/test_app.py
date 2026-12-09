@@ -71,3 +71,17 @@ def test_kutipan_bisa_diunduh_sebagai_bib(app):
     tombol = ekspander.download_button
     assert len(tombol) == 1
     assert tombol[0].label == "⬇️ Unduh semua kutipan (.bib)"
+
+
+def test_apa_yang_berubah_membandingkan_dengan_cuplikan(app):
+    from src import cuplikan
+    ekspander = [e for e in app.expander if e.label == cuplikan.JUDUL]
+    assert len(ekspander) == 1
+    blok = ekspander[0]
+    assert blok.caption[0].value == cuplikan.PENGANTAR
+    tersimpan = cuplikan.muat_cuplikan()
+    hasil = cuplikan.bandingkan(tersimpan, cuplikan.buat_cuplikan())
+    pesan = (blok.warning if cuplikan.ada_perubahan(hasil) else blok.success)
+    assert pesan[0].value == cuplikan.teks_ringkasan(hasil, tersimpan["dibuat"])
+    assert len(blok.dataframe) == 1
+    assert list(blok.dataframe[0].value["Berkas"]) == [p.nama for p in hasil]
