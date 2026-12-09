@@ -1,0 +1,51 @@
+{
+  "dibuat": "2026-12-09T13:15:28+07:00",
+  "berkas": {
+    "katalog_satelit.csv": {
+      "nama": "katalog_satelit.csv",
+      "ukuran": 1874569,
+      "baris": 27294,
+      "kolom": [
+        "# Sumber: GCAT (planet4589.org/space/gcat)",
+        "CC BY 4.0. Dibangun 2026-11-02."
+      ],
+      "sidik": "4a5ece424e45"
+    },
+    "kode_negara.csv": {
+      "nama": "kode_negara.csv",
+      "ukuran": 2990,
+      "baris": 121,
+      "kolom": [
+        "kode_gcat",
+        "iso2",
+        "negara",
+        "bendera"
+      ],
+      "sidik": "5a9293ffda84"
+    },
+    "satelit_indonesia.csv": {
+      "nama": "satelit_indonesia.csv",
+      "ukuran": 2266,
+      "baris": 9,
+      "kolom": [
+        "norad",
+        "nama",
+        "operator",
+        "fungsi",
+        "orbit",
+        "diluncurkan",
+        "catatan",
+        "sumber",
+        "url_sumber"
+      ],
+      "sidik": "cc164264cef7"
+    },
+    "tle_cadangan.txt": {
+      "nama": "tle_cadangan.txt",
+      "ukuran": 2605607,
+      "baris": 47374,
+      "kolom": null,
+      "sidik": "e8d5cdf2d826"
+    }
+  }
+}
