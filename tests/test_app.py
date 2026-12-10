@@ -85,3 +85,21 @@ def test_apa_yang_berubah_membandingkan_dengan_cuplikan(app):
     assert pesan[0].value == cuplikan.teks_ringkasan(hasil, tersimpan["dibuat"])
     assert len(blok.dataframe) == 1
     assert list(blok.dataframe[0].value["Berkas"]) == [p.nama for p in hasil]
+
+
+def test_cari_di_semua_data_menemukan_kata_contoh(app):
+    from src import pencarian
+    blok = next(e for e in app.expander if e.label == pencarian.JUDUL)
+    assert blok.caption[0].value == pencarian.PENGANTAR
+    assert not blok.dataframe, "belum ada pencarian sebelum kata kunci diketik"
+    app.text_input(key="cari_data").set_value(pencarian.CONTOH).run()
+    blok = next(e for e in app.expander if e.label == pencarian.JUDUL)
+    tabel = pencarian.muat_semua()
+    hasil = pencarian.cari(tabel, pencarian.CONTOH)
+    assert hasil
+    assert blok.success[0].value == pencarian.teks_ringkasan(hasil, pencarian.CONTOH, len(tabel))
+    assert list(blok.dataframe[0].value["Berkas"]) == [c.berkas for c in hasil]
+    assert [m.value for m in blok.markdown] == [pencarian.contoh_markdown(c, pencarian.CONTOH) for c in hasil]
+    app.text_input(key="cari_data").set_value("q").run()
+    blok = next(e for e in app.expander if e.label == pencarian.JUDUL)
+    assert blok.info[0].value == pencarian.TERLALU_PENDEK
