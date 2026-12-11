@@ -103,3 +103,19 @@ def test_cari_di_semua_data_menemukan_kata_contoh(app):
     app.text_input(key="cari_data").set_value("q").run()
     blok = next(e for e in app.expander if e.label == pencarian.JUDUL)
     assert blok.info[0].value == pencarian.TERLALU_PENDEK
+
+
+def test_kamus_data_merangkum_semua_berkas(app):
+    from src import kamus_data
+    blok = next(e for e in app.expander if e.label == kamus_data.JUDUL)
+    kamus = kamus_data.buat_kamus()
+    assert kamus
+    assert blok.caption[0].value == kamus_data.PENGANTAR
+    assert blok.caption[1].value == kamus_data.teks_ringkasan(kamus)
+    assert list(blok.dataframe[0].value["Berkas"]) == [b.nama for b in kamus]
+    assert blok.selectbox[0].options == [b.nama for b in kamus]
+    assert list(blok.dataframe[1].value["Kolom"]) == [k.nama for k in kamus[0].kolom]
+    assert blok.download_button[0].label == "⬇️ Unduh kamus data (.md)"
+    blok.selectbox[0].set_value(kamus[-1].nama).run()
+    blok = next(e for e in app.expander if e.label == kamus_data.JUDUL)
+    assert list(blok.dataframe[1].value["Kolom"]) == [k.nama for k in kamus[-1].kolom]
