@@ -303,3 +303,92 @@ def teks_markdown(kamus: list[Berkas], dibuat: str | None = None, judul_proyek: 
             )
         baris.append("")
     return "\n".join(baris).rstrip() + "\n"
+
+
+# ----------------------------------------------------------------------------- menyimpan ke docs/
+BERKAS_KAMUS = AKAR / "docs" / "KAMUS_DATA.md"
+_JUDUL_BERKAS = re.compile(r"^## `(.+)`$")
+_BARIS_KOLOM = re.compile(r"^\| `(.+?)` \|")
+
+
+def struktur(kamus: list[Berkas]) -> dict[str, list[str]]:
+    """``{nama berkas: [nama kolom, ...]}``: bagian kamus yang jarang berubah dan dipakai untuk pengecekan."""
+    return {b.nama: [k.nama for k in b.kolom] for b in kamus}
+
+
+def struktur_dari_markdown(teks: str) -> dict[str, list[str]]:
+    """Baca kembali :func:`struktur` dari dokumen buatan :func:`teks_markdown`."""
+    hasil: dict[str, list[str]] = {}
+    berkas: str | None = None
+    for baris in teks.splitlines():
+        judul = _JUDUL_BERKAS.match(baris)
+        if judul:
+            berkas = judul.group(1).replace("\\|", "|")
+            hasil[berkas] = []
+            continue
+        kolom = _BARIS_KOLOM.match(baris)
+        if berkas is not None and kolom:
+            hasil[berkas].append(kolom.group(1).replace("\\|", "|"))
+    return hasil
+
+
+def judul_proyek() -> str:
+    """Judul proyek dari ``src.sitasi`` kalau ada, kalau tidak nama folder repo."""
+    try:
+        from src import sitasi
+        return sitasi.PROYEK.judul
+    except (ImportError, AttributeError):
+        return AKAR.name
+
+
+def simpan_kamus(kamus: list[Berkas], path: Path = BERKAS_KAMUS, dibuat: str | None = None) -> Path:
+    """Tulis dokumen Markdown ke ``path`` (folder dibuat kalau belum ada) dan kembalikan path-nya."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(teks_markdown(kamus, dibuat or format_tanggal(waktu_wib()), judul_proyek()), encoding="utf-8")
+    return path
+
+
+def beda_struktur(tersimpan: dict[str, list[str]], sekarang: dict[str, list[str]]) -> list[str]:
+    """Kalimat per perbedaan antara kamus tersimpan dan data sekarang; kosong kalau sama."""
+    beda = []
+    for nama in sorted(set(tersimpan) | set(sekarang)):
+        if nama not in sekarang:
+            beda.append(f"{nama}: ada di kamus, tidak ada lagi di data/")
+        elif nama not in tersimpan:
+            beda.append(f"{nama}: belum ada di kamus")
+        elif tersimpan[nama] != sekarang[nama]:
+            hilang = [k for k in tersimpan[nama] if k not in sekarang[nama]]
+            baru = [k for k in sekarang[nama] if k not in tersimpan[nama]]
+            rincian = "; ".join(filter(None, [f"kolom hilang: {', '.join(hilang)}" if hilang else "",
+                                              f"kolom baru: {', '.join(baru)}" if baru else ""]))
+            beda.append(f"{nama}: kolom berubah ({rincian or 'urutan berbeda'})")
+    return beda
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m src.kamus_data`` menulis ``docs/KAMUS_DATA.md``; ``--cek`` hanya membandingkan (keluar 1 kalau beda)."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Susun kamus data dari folder data/.")
+    parser.add_argument("--cek", action="store_true", help="hanya bandingkan kamus tersimpan dengan data sekarang")
+    parser.add_argument("--folder", type=Path, default=FOLDER_DATA, help="folder data yang dibaca")
+    parser.add_argument("--keluaran", type=Path, default=BERKAS_KAMUS, help="berkas Markdown tujuan")
+    args = parser.parse_args(argv)
+    kamus = buat_kamus(args.folder)
+    if args.cek:
+        if not Path(args.keluaran).is_file():
+            print(f"{args.keluaran} belum ada; jalankan python -m src.kamus_data")
+            return 1
+        beda = beda_struktur(struktur_dari_markdown(Path(args.keluaran).read_text(encoding="utf-8")), struktur(kamus))
+        for baris in beda:
+            print(baris)
+        print("Kamus masih sesuai dengan data." if not beda else f"{len(beda)} perbedaan.")
+        return 1 if beda else 0
+    path = simpan_kamus(kamus, args.keluaran)
+    print(f"Kamus data ditulis ke {path}: {teks_ringkasan(kamus)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

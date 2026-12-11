@@ -207,3 +207,53 @@ def test_kamus_repo_mencakup_semua_berkas_tabel():
             assert kolom.terisi + kolom.kosong == berkas.baris, (berkas.nama, kolom.nama)
             assert len(kolom.contoh) <= kamus_data.MAKS_CONTOH
     assert kamus_data.teks_ringkasan(kamus).startswith(f"{len(kamus)} berkas data")
+
+
+# ----------------------------------------------------------------------------- docs/KAMUS_DATA.md
+def test_struktur_bisa_dibaca_kembali_dari_markdown(folder):
+    kamus = kamus_data.buat_kamus(folder)
+    md = kamus_data.teks_markdown(kamus, dibuat="11 Des 2026", judul_proyek="Uji | Pipa")
+    assert kamus_data.struktur_dari_markdown(md) == kamus_data.struktur(kamus)
+    assert kamus_data.struktur_dari_markdown("# kosong\n") == {}
+
+
+def test_beda_struktur_menyebut_berkas_dan_kolom():
+    lama = {"a.csv": ["x", "y"], "b.csv": ["id"], "hilang.csv": ["z"]}
+    baru = {"a.csv": ["x", "w"], "b.csv": ["id"], "baru.csv": ["q"]}
+    assert kamus_data.beda_struktur(lama, baru) == [
+        "a.csv: kolom berubah (kolom hilang: y; kolom baru: w)",
+        "baru.csv: belum ada di kamus",
+        "hilang.csv: ada di kamus, tidak ada lagi di data/",
+    ]
+    assert kamus_data.beda_struktur({"a.csv": ["x", "y"]}, {"a.csv": ["y", "x"]}) == ["a.csv: kolom berubah (urutan berbeda)"]
+    assert kamus_data.beda_struktur(lama, lama) == []
+
+
+def test_simpan_kamus_menulis_markdown_dengan_judul_proyek(folder, tmp_path):
+    kamus = kamus_data.buat_kamus(folder)
+    path = kamus_data.simpan_kamus(kamus, tmp_path / "docs" / "KAMUS.md", dibuat="11 Des 2026 10:00 WIB")
+    teks = path.read_text(encoding="utf-8")
+    assert teks == kamus_data.teks_markdown(kamus, "11 Des 2026 10:00 WIB", kamus_data.judul_proyek())
+    assert kamus_data.judul_proyek() and kamus_data.judul_proyek() in teks.splitlines()[0]
+
+
+def test_main_menulis_lalu_cek_mendeteksi_perubahan(folder, tmp_path, capsys):
+    keluaran = tmp_path / "KAMUS.md"
+    assert kamus_data.main(["--cek", "--folder", str(folder), "--keluaran", str(keluaran)]) == 1
+    assert "belum ada" in capsys.readouterr().out
+    assert kamus_data.main(["--folder", str(folder), "--keluaran", str(keluaran)]) == 0
+    assert "Kamus data ditulis ke" in capsys.readouterr().out
+    assert kamus_data.main(["--cek", "--folder", str(folder), "--keluaran", str(keluaran)]) == 0
+    assert "masih sesuai" in capsys.readouterr().out
+    tulis_csv(folder / "kota.csv", ["kota", "pulau"], [("Jakarta", "Jawa")])
+    (folder / "tambahan.csv").write_text("x\n1\n", encoding="utf-8")
+    assert kamus_data.main(["--cek", "--folder", str(folder), "--keluaran", str(keluaran)]) == 1
+    keluar = capsys.readouterr().out
+    assert "kota.csv: kolom berubah (kolom hilang: penduduk, luas_km2, ibu_kota, tanggal, catatan)" in keluar
+    assert "tambahan.csv: belum ada di kamus" in keluar and "2 perbedaan." in keluar
+
+
+def test_kamus_tersimpan_sinkron_dengan_data_repo():
+    assert kamus_data.BERKAS_KAMUS.is_file(), "jalankan python -m src.kamus_data"
+    tersimpan = kamus_data.struktur_dari_markdown(kamus_data.BERKAS_KAMUS.read_text(encoding="utf-8"))
+    assert kamus_data.beda_struktur(tersimpan, kamus_data.struktur(kamus_data.buat_kamus())) == []
