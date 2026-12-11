@@ -24,8 +24,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src import (
-    aksesibel, cuplikan, glosarium, kesegaran, klasifikasi, laporan, muat_data, mulai_cepat, orbit, panduan,
-    pencarian, ringkasan, sitasi, tautan, wilayah,
+    aksesibel, cuplikan, glosarium, kamus_data, kesegaran, klasifikasi, laporan, muat_data, mulai_cepat, orbit,
+    panduan, pencarian, ringkasan, sitasi, tautan, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
@@ -78,6 +78,12 @@ def wib(waktu) -> str:
 def muat_tabel_pencarian():
     """Semua berkas tabel di data/ sebagai teks, dimuat sekali untuk kotak 🔍 Cari di semua data."""
     return pencarian.muat_semua()
+
+
+@st.cache_data(show_spinner="Menyusun kamus data…")
+def muat_kamus_data():
+    """Ringkasan setiap kolom di semua berkas data, dibuat sekali untuk 📒 Kamus data."""
+    return kamus_data.buat_kamus()
 
 
 @st.cache_data(ttl=3 * 3600, show_spinner="Mengambil TLE dari CelesTrak...")
@@ -674,6 +680,21 @@ with tab_cara:
         st.caption("Tanggal terakhir tiap dataset dibanding hari ini. Status mengikuti jadwal pembaruan sumbernya: "
                    "🟢 sesuai jadwal, 🟡 mulai terlambat, 🔴 jauh lewat jadwal, ⚪ arsip yang memang tidak diperbarui.")
         st.dataframe(kesegaran.tabel_kesegaran(KESEGARAN), hide_index=True, width="stretch")
+    # APA: kamus data per berkas dan kolom. MENGAPA: jenis, isi kosong, dan rentang tiap kolom kelihatan tanpa membuka
+    # berkasnya; dokumen Markdown-nya bisa diunduh.
+    with st.expander(kamus_data.JUDUL):
+        st.caption(kamus_data.PENGANTAR)
+        kamus = muat_kamus_data()
+        if not kamus:
+            st.info(kamus_data.TANPA_DATA)
+        else:
+            st.caption(kamus_data.teks_ringkasan(kamus))
+            st.dataframe(pd.DataFrame(kamus_data.tabel_berkas(kamus)), hide_index=True, width="stretch")
+            pilihan_kamus = st.selectbox("Berkas", [b.nama for b in kamus], key="kamus_berkas")
+            berkas_kamus = next(b for b in kamus if b.nama == pilihan_kamus)
+            st.dataframe(pd.DataFrame(kamus_data.tabel_kolom(berkas_kamus)), hide_index=True, width="stretch")
+            st.download_button("⬇️ Unduh kamus data (.md)", kamus_data.teks_markdown(kamus),
+                               kamus_data.NAMA_BERKAS, "text/markdown", key="unduh_kamus")
     # APA: satu kotak pencarian untuk semua berkas data. MENGAPA: pertanyaan "kata ini ada di berkas mana?" tidak perlu
     # membuka berkas satu per satu.
     with st.expander(pencarian.JUDUL):
