@@ -119,3 +119,29 @@ def test_kamus_data_merangkum_semua_berkas(app):
     blok.selectbox[0].set_value(kamus[-1].nama).run()
     blok = next(e for e in app.expander if e.label == kamus_data.JUDUL)
     assert list(blok.dataframe[1].value["Kolom"]) == [k.nama for k in kamus[-1].kolom]
+
+
+def test_bandingkan_dua_periode_terakhir_dari_berkas_contoh(app):
+    from src import dua_periode
+    blok = next(e for e in app.expander if e.label == dua_periode.JUDUL)
+    assert blok.caption[0].value == dua_periode.PENGANTAR
+    tabel = dua_periode.muat_berkas_waktu()
+    assert app.selectbox(key="periode_berkas").options == list(tabel)
+    assert app.selectbox(key="periode_berkas").value == dua_periode.BERKAS_CONTOH
+    df = tabel[dua_periode.BERKAS_CONTOH]
+    jenis = dua_periode.kolom_waktu(df)
+    kolom = app.selectbox(key="periode_kolom").value
+    assert kolom == next(iter(jenis))
+    waktu = dua_periode.ke_waktu(df[kolom], jenis[kolom])
+    satuan = app.radio(key="periode_satuan").value
+    assert satuan == dua_periode.satuan_bawaan(waktu, jenis[kolom])
+    daftar = dua_periode.daftar_periode(waktu, satuan)
+    a, b = dua_periode.periode_bawaan(daftar)
+    assert (app.selectbox(key="periode_a").value, app.selectbox(key="periode_b").value) == (a.label, b.label)
+    baris = dua_periode.bandingkan(df, kolom, a, b)
+    assert blok.caption[1].value == dua_periode.teks_ringkasan(baris, a.label, b.label)
+    assert list(blok.dataframe[0].value["Metrik"]) == [r.metrik for r in baris]
+    app.selectbox(key="periode_a").select(daftar[0].label).run()
+    blok = next(e for e in app.expander if e.label == dua_periode.JUDUL)
+    baris = dua_periode.bandingkan(df, kolom, daftar[0], b)
+    assert blok.caption[1].value == dua_periode.teks_ringkasan(baris, daftar[0].label, b.label), "periode A bisa diganti"

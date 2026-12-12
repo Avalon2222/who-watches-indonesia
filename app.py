@@ -24,8 +24,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src import (
-    aksesibel, cuplikan, glosarium, kamus_data, kesegaran, klasifikasi, laporan, muat_data, mulai_cepat, orbit,
-    panduan, pencarian, ringkasan, sitasi, tautan, wilayah,
+    aksesibel, cuplikan, dua_periode, glosarium, kamus_data, kesegaran, klasifikasi, laporan, muat_data, mulai_cepat,
+    orbit, panduan, pencarian, ringkasan, sitasi, tautan, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
@@ -78,6 +78,12 @@ def wib(waktu) -> str:
 def muat_tabel_pencarian():
     """Semua berkas tabel di data/ sebagai teks, dimuat sekali untuk kotak 🔍 Cari di semua data."""
     return pencarian.muat_semua()
+
+
+@st.cache_data(show_spinner="Memuat berkas data berwaktu…")
+def muat_tabel_periode():
+    """Berkas data yang punya kolom waktu, dimuat sekali untuk 📆 Bandingkan dua periode."""
+    return dua_periode.muat_berkas_waktu()
 
 
 @st.cache_data(show_spinner="Menyusun kamus data…")
@@ -695,6 +701,42 @@ with tab_cara:
             st.dataframe(pd.DataFrame(kamus_data.tabel_kolom(berkas_kamus)), hide_index=True, width="stretch")
             st.download_button("⬇️ Unduh kamus data (.md)", kamus_data.teks_markdown(kamus),
                                kamus_data.NAMA_BERKAS, "text/markdown", key="unduh_kamus")
+    # APA: dua periode dari satu berkas data berdampingan. MENGAPA: pertanyaan "dibanding periode sebelumnya naik
+    # atau turun?" bisa dijawab langsung dari data yang ada, tanpa mengunduh dan mengolahnya di spreadsheet.
+    with st.expander(dua_periode.JUDUL):
+        st.caption(dua_periode.PENGANTAR)
+        bp_tabel = muat_tabel_periode()
+        if not bp_tabel:
+            st.info(dua_periode.TANPA_DATA)
+        else:
+            bp_nama = list(bp_tabel)
+            bp_berkas = st.selectbox(
+                "Berkas data", bp_nama, key="periode_berkas",
+                index=bp_nama.index(dua_periode.BERKAS_CONTOH) if dua_periode.BERKAS_CONTOH in bp_nama else 0,
+            )
+            bp_df = bp_tabel[bp_berkas]
+            bp_jenis = dua_periode.kolom_waktu(bp_df)
+            bp_kolom = st.selectbox("Kolom waktu", list(bp_jenis), key="periode_kolom")
+            bp_waktu = dua_periode.ke_waktu(bp_df[bp_kolom], bp_jenis[bp_kolom])
+            bp_satuan = st.radio(
+                "Satuan periode", dua_periode.SATUAN, horizontal=True, key="periode_satuan",
+                index=dua_periode.SATUAN.index(dua_periode.satuan_bawaan(bp_waktu, bp_jenis[bp_kolom])),
+            )
+            bp_daftar = dua_periode.daftar_periode(bp_waktu, bp_satuan)
+            bp_bawaan = dua_periode.periode_bawaan(bp_daftar)
+            if bp_bawaan is None:
+                st.info(dua_periode.TANPA_DATA)
+            else:
+                bp_label = [p.label for p in bp_daftar]
+                bp_kiri, bp_kanan = st.columns(2)
+                bp_a = dua_periode.cari_periode(bp_daftar, bp_kiri.selectbox(
+                    "Periode A", bp_label, index=bp_label.index(bp_bawaan[0].label), key="periode_a"))
+                bp_b = dua_periode.cari_periode(bp_daftar, bp_kanan.selectbox(
+                    "Periode B", bp_label, index=bp_label.index(bp_bawaan[1].label), key="periode_b"))
+                bp_baris = dua_periode.bandingkan(bp_df, bp_kolom, bp_a, bp_b)
+                st.caption(dua_periode.teks_ringkasan(bp_baris, bp_a.label, bp_b.label))
+                st.dataframe(pd.DataFrame(dua_periode.tabel_banding(bp_baris, bp_a.label, bp_b.label)),
+                             hide_index=True, width="stretch")
     # APA: satu kotak pencarian untuk semua berkas data. MENGAPA: pertanyaan "kata ini ada di berkas mana?" tidak perlu
     # membuka berkas satu per satu.
     with st.expander(pencarian.JUDUL):
