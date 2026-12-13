@@ -195,3 +195,11 @@ def test_berkas_contoh_ada_dan_bisa_diurutkan(capsys):
     assert "3 terbawah" in capsys.readouterr().out
 
 
+def test_readme_menjelaskan_klasemen():
+    from src.cuplikan import AKAR
+    readme = (AKAR / "README.md").read_text(encoding="utf-8")
+    assert f"## {kl.JUDUL}" in readme
+    assert "python -m src.klasemen" in readme and "`src/klasemen.py`" in readme
+    assert f"`{kl.BERKAS_CONTOH}`" in readme, "berkas contoh disebut di README"
+
+
