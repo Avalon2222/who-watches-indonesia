@@ -24,7 +24,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src import (
-    aksesibel, cuplikan, dua_periode, glosarium, kamus_data, kesegaran, klasifikasi, laporan, muat_data, mulai_cepat,
+    aksesibel, cuplikan, dua_periode, glosarium, kamus_data, kesegaran, klasemen, klasifikasi, laporan, muat_data, mulai_cepat,
     orbit, panduan, pencarian, ringkasan, sitasi, tautan, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
@@ -84,6 +84,11 @@ def muat_tabel_pencarian():
 def muat_tabel_periode():
     """Berkas data yang punya kolom waktu, dimuat sekali untuk 📆 Bandingkan dua periode."""
     return dua_periode.muat_berkas_waktu()
+
+@st.cache_data(show_spinner="Memuat berkas data berkategori…")
+def muat_tabel_klasemen():
+    """Berkas data yang punya kolom kategori, dimuat sekali untuk 🏆 Klasemen."""
+    return klasemen.muat_berkas_kategori()
 
 
 @st.cache_data(show_spinner="Menyusun kamus data…")
@@ -701,6 +706,43 @@ with tab_cara:
             st.dataframe(pd.DataFrame(kamus_data.tabel_kolom(berkas_kamus)), hide_index=True, width="stretch")
             st.download_button("⬇️ Unduh kamus data (.md)", kamus_data.teks_markdown(kamus),
                                kamus_data.NAMA_BERKAS, "text/markdown", key="unduh_kamus")
+    # APA: klasemen kategori menurut satu ukuran. MENGAPA: "siapa yang paling besar?" adalah pertanyaan pertama pada
+    # tabel apa pun, dan jawabannya tidak boleh bergantung pada pengurutan manual di spreadsheet.
+    with st.expander(klasemen.JUDUL):
+        st.caption(klasemen.PENGANTAR)
+        kl_tabel = muat_tabel_klasemen()
+        if not kl_tabel:
+            st.info(klasemen.TANPA_DATA)
+        else:
+            kl_nama = list(kl_tabel)
+            kl_berkas = st.selectbox(
+                "Berkas data", kl_nama, key="klasemen_berkas",
+                index=kl_nama.index(klasemen.BERKAS_CONTOH) if klasemen.BERKAS_CONTOH in kl_nama else 0,
+            )
+            kl_df = kl_tabel[kl_berkas]
+            kl_kategori_awal, kl_ukuran_awal, kl_angka_awal = klasemen.bawaan(kl_df)
+            kl_opsi_kategori = klasemen.kolom_kategori(kl_df)
+            kl_opsi_ukuran = klasemen.ukuran_tersedia(kl_df)
+            kl_kiri, kl_kanan = st.columns(2)
+            kl_kategori = kl_kiri.selectbox("Kolom kategori", kl_opsi_kategori, key="klasemen_kategori",
+                                            index=kl_opsi_kategori.index(kl_kategori_awal))
+            kl_ukuran = kl_kanan.selectbox("Ukuran", kl_opsi_ukuran, key="klasemen_ukuran",
+                                           index=kl_opsi_ukuran.index(kl_ukuran_awal))
+            kl_angka = None
+            if kl_ukuran != klasemen.BARIS:
+                kl_opsi_angka = klasemen.kolom_angka(kl_df)
+                kl_angka = st.selectbox("Kolom angka", kl_opsi_angka, key="klasemen_angka",
+                                        index=kl_opsi_angka.index(kl_angka_awal) if kl_angka_awal in kl_opsi_angka else 0)
+            kl_kiri, kl_kanan = st.columns(2)
+            kl_n = kl_kiri.radio("Tampilkan", klasemen.PILIHAN_N, horizontal=True, key="klasemen_n",
+                                 index=klasemen.PILIHAN_N.index(klasemen.N_BAWAAN))
+            kl_arah = kl_kanan.radio("Urutan", klasemen.ARAH, horizontal=True, key="klasemen_arah")
+            kl_hasil = klasemen.susun(kl_df, kl_kategori, kl_ukuran, kl_angka, kl_n, kl_arah)
+            st.caption(klasemen.teks_ringkasan(kl_hasil))
+            if kl_hasil.baris:
+                aksesibel.tampilkan_grafik(st, "klasemen", klasemen.grafik(kl_hasil, template=TEMPLATE),
+                                           width="stretch", key="grafik_klasemen")
+                st.dataframe(pd.DataFrame(klasemen.tabel_klasemen(kl_hasil)), hide_index=True, width="stretch")
     # APA: dua periode dari satu berkas data berdampingan. MENGAPA: pertanyaan "dibanding periode sebelumnya naik
     # atau turun?" bisa dijawab langsung dari data yang ada, tanpa mengunduh dan mengolahnya di spreadsheet.
     with st.expander(dua_periode.JUDUL):

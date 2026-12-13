@@ -145,3 +145,27 @@ def test_bandingkan_dua_periode_terakhir_dari_berkas_contoh(app):
     blok = next(e for e in app.expander if e.label == dua_periode.JUDUL)
     baris = dua_periode.bandingkan(df, kolom, daftar[0], b)
     assert blok.caption[1].value == dua_periode.teks_ringkasan(baris, daftar[0].label, b.label), "periode A bisa diganti"
+
+
+def test_klasemen_bawaan_dari_berkas_contoh(app):
+    from src import klasemen
+    blok = next(e for e in app.expander if e.label == klasemen.JUDUL)
+    assert blok.caption[0].value == klasemen.PENGANTAR
+    tabel = klasemen.muat_berkas_kategori()
+    assert app.selectbox(key="klasemen_berkas").options == list(tabel)
+    assert app.selectbox(key="klasemen_berkas").value == klasemen.BERKAS_CONTOH
+    df = tabel[klasemen.BERKAS_CONTOH]
+    kategori, ukuran, angka = klasemen.bawaan(df)
+    assert app.selectbox(key="klasemen_kategori").value == kategori
+    assert app.selectbox(key="klasemen_ukuran").value == ukuran
+    if angka is not None:
+        assert app.selectbox(key="klasemen_angka").value == angka
+    assert app.radio(key="klasemen_n").value == klasemen.N_BAWAAN
+    assert app.radio(key="klasemen_arah").value == klasemen.TERATAS
+    hasil = klasemen.susun(df, kategori, ukuran, angka)
+    assert blok.caption[1].value == klasemen.teks_ringkasan(hasil)
+    assert list(blok.dataframe[0].value[kategori]) == [b[kategori] for b in klasemen.tabel_klasemen(hasil)]
+    app.radio(key="klasemen_arah").set_value(klasemen.TERBAWAH).run()
+    blok = next(e for e in app.expander if e.label == klasemen.JUDUL)
+    hasil = klasemen.susun(df, kategori, ukuran, angka, arah=klasemen.TERBAWAH)
+    assert blok.caption[1].value == klasemen.teks_ringkasan(hasil), "urutan bisa dibalik"
