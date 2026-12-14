@@ -51,3 +51,14 @@ def test_singkat_kosong(nilai):
 )
 def test_ribuan(nilai, desimal, harapan):
     assert aks.ribuan(nilai, desimal) == harapan
+
+
+def test_persen_dari():
+    assert aks.persen_dari(25, 200) == "12,5%"
+    assert aks.persen_dari(1, 3, desimal=2) == "33,33%"
+    assert aks.persen_dari(-5, 10) == "-50,0%"
+
+
+@pytest.mark.parametrize("bagian, total", [(5, 0), (None, 10), (5, None), (5, math.nan)])
+def test_persen_dari_kosong(bagian, total):
+    assert aks.persen_dari(bagian, total) == "–"
