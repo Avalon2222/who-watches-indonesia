@@ -47,3 +47,10 @@ def ribuan(nilai, desimal: int = 0) -> str:
     if _kosong(nilai):
         return KOSONG
     return _desimal_id(f"{float(nilai):,.{desimal}f}")
+
+
+def persen_dari(bagian, total, desimal: int = 1) -> str:
+    """Pangsa ``bagian`` terhadap ``total``: ``(25, 200)`` -> ``12,5%``. Total nol atau kosong -> ``–``."""
+    if _kosong(bagian) or _kosong(total) or float(total) == 0:
+        return KOSONG
+    return _desimal_id(f"{float(bagian) / float(total) * 100:.{desimal}f}") + "%"
