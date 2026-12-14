@@ -1,0 +1,42 @@
+"""Format angka gaya Indonesia yang ringkas dan mudah dibaca: ``1,2 rb``, ``3,4 jt``, ``5,6 M``, ``7,8 T``.
+
+Dipakai untuk metrik dan tabel supaya angka besar tidak memenuhi layar.
+"""
+from __future__ import annotations
+
+import math
+
+KOSONG = "–"
+SATUAN = [(1e12, "T"), (1e9, "M"), (1e6, "jt"), (1e3, "rb")]
+
+
+def _kosong(nilai) -> bool:
+    try:
+        return nilai is None or math.isnan(float(nilai))
+    except (TypeError, ValueError):
+        return True
+
+
+def _desimal_id(teks: str) -> str:
+    """Tukar pemisah gaya Inggris (``1,234.5``) jadi gaya Indonesia (``1.234,5``)."""
+    return teks.replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+
+
+def singkat(nilai, desimal: int = 1) -> str:
+    """``1234`` -> ``1,2 rb`` · ``2500000`` -> ``2,5 jt`` · ``-3e9`` -> ``-3,0 M`` · ``None`` -> ``–``."""
+    if _kosong(nilai):
+        return KOSONG
+    x = float(nilai)
+    besar = abs(x)
+    tanda = "-" if x < 0 else ""
+    for i, (batas, nama) in enumerate(SATUAN):
+        if besar >= batas:
+            hasil = round(besar / batas, desimal)
+            if hasil >= 1000 and i > 0:
+                batas, nama = SATUAN[i - 1]
+                hasil = round(besar / batas, desimal)
+            return f"{tanda}{_desimal_id(f'{hasil:.{desimal}f}')} {nama}"
+    if round(besar, desimal) >= 1000:
+        return f"{tanda}{_desimal_id(f'{1:.{desimal}f}')} rb"
+    teks = f"{besar:.0f}" if besar.is_integer() else f"{besar:.{desimal}f}"
+    return tanda + _desimal_id(teks)
