@@ -40,3 +40,10 @@ def singkat(nilai, desimal: int = 1) -> str:
         return f"{tanda}{_desimal_id(f'{1:.{desimal}f}')} rb"
     teks = f"{besar:.0f}" if besar.is_integer() else f"{besar:.{desimal}f}"
     return tanda + _desimal_id(teks)
+
+
+def ribuan(nilai, desimal: int = 0) -> str:
+    """Angka lengkap dengan titik ribuan: ``1234567`` -> ``1.234.567`` · ``(1234.5, 2)`` -> ``1.234,50``."""
+    if _kosong(nilai):
+        return KOSONG
+    return _desimal_id(f"{float(nilai):,.{desimal}f}")

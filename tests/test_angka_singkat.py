@@ -37,3 +37,17 @@ def test_singkat_desimal_bisa_diatur():
 @pytest.mark.parametrize("nilai", [None, math.nan, "abc"])
 def test_singkat_kosong(nilai):
     assert aks.singkat(nilai) == "–"
+
+
+@pytest.mark.parametrize(
+    "nilai, desimal, harapan",
+    [
+        (1_234_567, 0, "1.234.567"),
+        (1234.5, 2, "1.234,50"),
+        (-98765, 0, "-98.765"),
+        (0.25, 1, "0,2"),
+        (None, 0, "–"),
+    ],
+)
+def test_ribuan(nilai, desimal, harapan):
+    assert aks.ribuan(nilai, desimal) == harapan
