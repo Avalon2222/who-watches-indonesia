@@ -75,3 +75,25 @@ def format_tabel(df, kolom=None, gaya: str = "singkat", desimal: int = 1):
     for k in kolom:
         hasil[k] = [ubah(v, desimal) for v in hasil[k]]
     return hasil
+
+
+def main(argv=None) -> int:
+    """CLI: ``python -m src.angka_singkat 1234567 [desimal]`` mencetak versi ringkas dan lengkapnya."""
+    import sys
+
+    argumen = list(sys.argv[1:] if argv is None else argv)
+    if not argumen:
+        print("Pakai: python -m src.angka_singkat ANGKA [DESIMAL]")
+        return 2
+    try:
+        nilai = float(argumen[0].replace("_", ""))
+        desimal = int(argumen[1]) if len(argumen) > 1 else 1
+    except ValueError:
+        print(f"Bukan angka: {' '.join(argumen)}")
+        return 2
+    print(f"{singkat(nilai, desimal)}\t{ribuan(nilai, desimal if not nilai.is_integer() else 0)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -89,3 +89,15 @@ def test_format_tabel_gaya_salah():
 
     with pytest.raises(ValueError):
         aks.format_tabel(pd.DataFrame({"x": [1]}), gaya="aneh")
+
+
+def test_cli(capsys):
+    assert aks.main(["1234567"]) == 0
+    assert capsys.readouterr().out.strip() == "1,2 jt\t1.234.567"
+    assert aks.main(["1234.5", "2"]) == 0
+    assert capsys.readouterr().out.strip() == "1,23 rb\t1.234,50"
+
+
+def test_cli_salah(capsys):
+    assert aks.main([]) == 2
+    assert aks.main(["abc"]) == 2
