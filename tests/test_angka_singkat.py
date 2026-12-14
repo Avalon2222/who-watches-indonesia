@@ -62,3 +62,30 @@ def test_persen_dari():
 @pytest.mark.parametrize("bagian, total", [(5, 0), (None, 10), (5, None), (5, math.nan)])
 def test_persen_dari_kosong(bagian, total):
     assert aks.persen_dari(bagian, total) == "–"
+
+
+def test_format_tabel_semua_kolom_angka():
+    import pandas as pd
+
+    df = pd.DataFrame({"nama": ["a", "b"], "nilai": [1500, 2_000_000], "aktif": [True, False]})
+    hasil = aks.format_tabel(df)
+    assert list(hasil["nilai"]) == ["1,5 rb", "2,0 jt"]
+    assert list(hasil["nama"]) == ["a", "b"]
+    assert list(hasil["aktif"]) == [True, False]
+    assert list(df["nilai"]) == [1500, 2_000_000]
+
+
+def test_format_tabel_gaya_ribuan_dan_kolom_pilihan():
+    import pandas as pd
+
+    df = pd.DataFrame({"x": [1234, None], "y": [5, 6]})
+    hasil = aks.format_tabel(df, kolom=["x"], gaya="ribuan", desimal=0)
+    assert list(hasil["x"]) == ["1.234", "–"]
+    assert list(hasil["y"]) == [5, 6]
+
+
+def test_format_tabel_gaya_salah():
+    import pandas as pd
+
+    with pytest.raises(ValueError):
+        aks.format_tabel(pd.DataFrame({"x": [1]}), gaya="aneh")

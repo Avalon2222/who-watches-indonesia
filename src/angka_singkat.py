@@ -54,3 +54,24 @@ def persen_dari(bagian, total, desimal: int = 1) -> str:
     if _kosong(bagian) or _kosong(total) or float(total) == 0:
         return KOSONG
     return _desimal_id(f"{float(bagian) / float(total) * 100:.{desimal}f}") + "%"
+
+
+def format_tabel(df, kolom=None, gaya: str = "singkat", desimal: int = 1):
+    """Salinan DataFrame dengan kolom angka diubah jadi teks berformat (``singkat`` atau ``ribuan``).
+
+    ``kolom`` kosong berarti semua kolom numerik. Kolom bool dan non-angka dibiarkan apa adanya.
+    """
+    import pandas as pd
+
+    if gaya not in ("singkat", "ribuan"):
+        raise ValueError(f"gaya tidak dikenal: {gaya!r}")
+    ubah = singkat if gaya == "singkat" else ribuan
+    hasil = df.copy()
+    if kolom is None:
+        kolom = [
+            k for k in hasil.columns
+            if pd.api.types.is_numeric_dtype(hasil[k]) and not pd.api.types.is_bool_dtype(hasil[k])
+        ]
+    for k in kolom:
+        hasil[k] = [ubah(v, desimal) for v in hasil[k]]
+    return hasil
