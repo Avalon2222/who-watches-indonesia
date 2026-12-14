@@ -1,0 +1,39 @@
+"""Tes format angka ringkas gaya Indonesia."""
+import math
+
+import pytest
+
+from src import angka_singkat as aks
+
+
+@pytest.mark.parametrize(
+    "nilai, harapan",
+    [
+        (0, "0"),
+        (7, "7"),
+        (999, "999"),
+        (12.5, "12,5"),
+        (1234, "1,2 rb"),
+        (2_500_000, "2,5 jt"),
+        (3_000_000_000, "3,0 M"),
+        (7.8e12, "7,8 T"),
+        (-4_200, "-4,2 rb"),
+    ],
+)
+def test_singkat_umum(nilai, harapan):
+    assert aks.singkat(nilai) == harapan
+
+
+def test_singkat_naik_satuan_saat_dibulatkan():
+    assert aks.singkat(999_960) == "1,0 jt"
+    assert aks.singkat(999.96) == "1,0 rb"
+
+
+def test_singkat_desimal_bisa_diatur():
+    assert aks.singkat(1_234_567, desimal=2) == "1,23 jt"
+    assert aks.singkat(1_234_567, desimal=0) == "1 jt"
+
+
+@pytest.mark.parametrize("nilai", [None, math.nan, "abc"])
+def test_singkat_kosong(nilai):
+    assert aks.singkat(nilai) == "–"
