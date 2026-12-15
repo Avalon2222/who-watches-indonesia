@@ -169,3 +169,12 @@ def test_klasemen_bawaan_dari_berkas_contoh(app):
     blok = next(e for e in app.expander if e.label == klasemen.JUDUL)
     hasil = klasemen.susun(df, kategori, ukuran, angka, arah=klasemen.TERBAWAH)
     assert blok.caption[1].value == klasemen.teks_ringkasan(hasil), "urutan bisa dibalik"
+
+
+def test_paket_data_lengkap_bisa_diunduh(app):
+    from src import paket_data
+    blok = next(e for e in app.expander if e.label == paket_data.JUDUL)
+    isi = paket_data.daftar_isi()
+    assert [c.value for c in blok.caption] == [paket_data.PENGANTAR, paket_data.teks_ringkasan(isi)]
+    assert list(blok.dataframe[0].value["Berkas"]) == [i.arsip for i in isi]
+    assert [b.label for b in blok.download_button] == ["⬇️ Unduh paket data (.zip)"]
