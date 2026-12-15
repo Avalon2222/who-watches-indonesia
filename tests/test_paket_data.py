@@ -119,3 +119,60 @@ def test_tanda_isi_berubah_kalau_berkas_berubah(repo):
 def test_nama_berkas_zip_dari_nama_repo():
     assert paket_data.nama_berkas_zip() == f"{paket_data.NAMA_REPO}-paket-data.zip"
     assert paket_data.NAMA_REPO and "/" not in paket_data.NAMA_REPO
+
+
+def _ubah_zip(data: bytes, ganti: dict[str, bytes | None]) -> bytes:
+    """Salin ZIP sambil mengganti (atau menghapus, kalau ``None``) beberapa entri."""
+    keluaran = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as lama, zipfile.ZipFile(keluaran, "w") as baru:
+        for nama in lama.namelist():
+            if nama in ganti:
+                if ganti[nama] is not None:
+                    baru.writestr(nama, ganti.pop(nama))
+                continue
+            baru.writestr(nama, lama.read(nama))
+        for nama, isi in ganti.items():
+            if isi is not None:
+                baru.writestr(nama, isi)
+    return keluaran.getvalue()
+
+
+def test_zip_utuh_lolos_pemeriksaan(repo):
+    assert paket_data.periksa_zip(paket_data.buat_zip(paket_data.daftar_isi(repo))) == []
+
+
+def test_pemeriksaan_menemukan_berkas_yang_diubah_hilang_atau_asing(repo):
+    asli = paket_data.buat_zip(paket_data.daftar_isi(repo))
+    rusak = _ubah_zip(asli, {"data/harga.csv": b"tanggal,harga\n", "LICENSE": None, "data/baru.csv": b"x\n"})
+    masalah = paket_data.periksa_zip(rusak)
+    assert any(m.startswith("data/harga.csv: ukuran") for m in masalah)
+    assert "data/harga.csv: sidik SHA-256 tidak cocok" in masalah
+    assert "LICENSE: tercatat di manifest tetapi tidak ada di ZIP" in masalah
+    assert "data/baru.csv: ada di ZIP tetapi tidak tercatat di manifest" in masalah
+
+
+def test_pemeriksaan_zip_tanpa_manifest_atau_bukan_zip(repo):
+    asli = paket_data.buat_zip(paket_data.daftar_isi(repo))
+    assert paket_data.periksa_zip(_ubah_zip(asli, {paket_data.NAMA_MANIFEST: None})) == ["MANIFEST.csv tidak ada"]
+    assert paket_data.periksa_zip(b"bukan zip") == ["bukan berkas ZIP yang valid"]
+
+
+def test_cli_tulis_lalu_cek(tmp_path, capsys):
+    tujuan = tmp_path / "paket.zip"
+    assert paket_data.main(["--keluar", str(tujuan)]) == 0
+    assert tujuan.read_bytes() == paket_data.buat_zip(paket_data.daftar_isi())
+    assert str(tujuan) in capsys.readouterr().out
+    assert paket_data.main(["--cek", str(tujuan)]) == 0
+    assert "✅" in capsys.readouterr().out
+
+
+def test_cli_cek_zip_rusak_keluar_satu(tmp_path, repo, capsys):
+    rusak = tmp_path / "rusak.zip"
+    rusak.write_bytes(_ubah_zip(paket_data.buat_zip(paket_data.daftar_isi(repo)), {"data/harga.csv": b"ubah\n"}))
+    assert paket_data.main(["--cek", str(rusak)]) == 1
+    assert "data/harga.csv: sidik SHA-256 tidak cocok" in capsys.readouterr().out
+
+
+def test_zip_hasil_cli_diabaikan_git():
+    aturan = (AKAR / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "*-paket-data.zip" in aturan
