@@ -24,8 +24,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src import (
-    aksesibel, cuplikan, dua_periode, glosarium, kamus_data, kesegaran, klasemen, klasifikasi, laporan, muat_data, mulai_cepat,
-    orbit, panduan, pencarian, ringkasan, sitasi, tautan, wilayah,
+    aksesibel, cuplikan, dua_periode, glosarium, kamus_data, kesegaran, klasemen, klasifikasi, laporan, muat_data,
+    mulai_cepat, orbit, paket_data, panduan, pencarian, ringkasan, sitasi, tautan, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
@@ -89,6 +89,13 @@ def muat_tabel_periode():
 def muat_tabel_klasemen():
     """Berkas data yang punya kolom kategori, dimuat sekali untuk 🏆 Klasemen."""
     return klasemen.muat_berkas_kategori()
+
+
+@st.cache_data(show_spinner="Menyiapkan paket data…")
+def muat_paket_data(tanda: tuple) -> tuple[list, bytes]:
+    """Daftar isi + ZIP paket data; dihitung ulang hanya kalau ``paket_data.tanda_isi()`` berubah."""
+    isi = paket_data.daftar_isi()
+    return isi, paket_data.buat_zip(isi)
 
 
 @st.cache_data(show_spinner="Menyusun kamus data…")
@@ -802,6 +809,17 @@ with tab_cara:
             pesan = st.warning if cuplikan.ada_perubahan(daftar_perubahan) else st.success
             pesan(cuplikan.teks_ringkasan(daftar_perubahan, cuplikan_lama.get("dibuat")))
             st.dataframe(pd.DataFrame(cuplikan.tabel_perubahan(daftar_perubahan)), hide_index=True, width="stretch")
+
+    # APA: semua berkas data plus kamus, sumber, sitasi, dan lisensi dalam satu ZIP. MENGAPA: orang yang ingin
+    # mengolah ulang angkanya cukup mengunduh sekali, lalu bisa mengecek keasliannya lewat MANIFEST.csv.
+    with st.expander(paket_data.JUDUL):
+        st.caption(paket_data.PENGANTAR)
+        isi_paket, zip_paket = muat_paket_data(paket_data.tanda_isi())
+        st.caption(paket_data.teks_ringkasan(isi_paket))
+        st.dataframe(pd.DataFrame(paket_data.tabel_isi(isi_paket)), hide_index=True, width="stretch")
+        if isi_paket:
+            st.download_button("⬇️ Unduh paket data (.zip)", zip_paket, paket_data.nama_berkas_zip(), "application/zip",
+                               key="unduh_paket_data")
 
     # APA: glosarium yang bisa dicari. MENGAPA: banyak singkatan teknis; pembaca baru bisa langsung mencari artinya.
     with st.expander(sitasi.JUDUL):
