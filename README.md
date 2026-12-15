@@ -245,6 +245,20 @@ python -m src.cuplikan          # tulis cuplikan baru
 python -m src.cuplikan --cek    # hanya tampilkan perbedaan (keluar 1 kalau ada yang berubah)
 ```
 
+## 📦 Paket data lengkap
+
+Ingin mengolah ulang angkanya sendiri? Bagian **📦 Paket data lengkap** di aplikasi menyediakan satu ZIP berisi
+semua berkas di `data/`, ditambah `docs/KAMUS_DATA.md`, `data/SUMBER_DATA.md`, `CITATION.cff`, dan `LICENSE`.
+Di dalamnya ada `BACA_DULU.txt` dan `MANIFEST.csv` yang mencatat jumlah baris, ukuran, dan sidik SHA-256 setiap
+berkas. Isi yang sama selalu menghasilkan ZIP yang sama persis, jadi dua unduhan mudah dibandingkan.
+
+Paket yang sama bisa dibuat dan diperiksa dari terminal:
+
+```bash
+python -m src.paket_data                     # tulis who-watches-indonesia-paket-data.zip
+python -m src.paket_data --cek who-watches-indonesia-paket-data.zip   # cocokkan isi ZIP dengan MANIFEST.csv
+```
+
 ## 📚 Cara mengutip
 
 Kalau angka, grafik, atau kode dari proyek ini kamu pakai di tulisan, presentasi, atau laporan, kutip seperti ini (gaya APA):

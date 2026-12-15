@@ -176,3 +176,11 @@ def test_cli_cek_zip_rusak_keluar_satu(tmp_path, repo, capsys):
 def test_zip_hasil_cli_diabaikan_git():
     aturan = (AKAR / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "*-paket-data.zip" in aturan
+
+
+def test_readme_menjelaskan_paket_data():
+    readme = (AKAR / "README.md").read_text(encoding="utf-8")
+    assert f"## {paket_data.JUDUL}" in readme
+    assert "MANIFEST.csv" in readme
+    assert "python -m src.paket_data --cek" in readme
+    assert readme.index(f"## {paket_data.JUDUL}") < readme.index("## 📚 Cara mengutip")
