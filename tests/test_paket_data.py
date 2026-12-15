@@ -1,5 +1,8 @@
 """Tes paket data lengkap: daftar isi, ukuran, ZIP yang deterministik, manifest, dan pemeriksaannya."""
+import csv
 import hashlib
+import io
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -79,3 +82,40 @@ def test_paket_repo_ini_berisi_semua_berkas_data():
     dokumen = [i.arsip for i in isi if i.jenis == paket_data.DOKUMEN]
     assert dokumen == [n for n in paket_data.PENDAMPING if (AKAR / n).is_file()]
     assert "LICENSE" in dokumen and "CITATION.cff" in dokumen
+
+
+def test_manifest_satu_baris_per_berkas(repo):
+    isi = paket_data.daftar_isi(repo)
+    baris = list(csv.DictReader(io.StringIO(paket_data.teks_manifest(isi))))
+    assert tuple(baris[0]) == paket_data.KOLOM_MANIFEST
+    assert [b["berkas"] for b in baris] == [i.arsip for i in isi]
+    assert [b["baris"] for b in baris] == ["2", "3", "", ""]
+    assert [b["sha256"] for b in baris] == [i.sha256 for i in isi]
+
+
+def test_zip_berisi_baca_manifest_dan_semua_berkas(repo):
+    isi = paket_data.daftar_isi(repo)
+    with zipfile.ZipFile(io.BytesIO(paket_data.buat_zip(isi))) as zf:
+        assert zf.namelist() == [paket_data.NAMA_BACA, paket_data.NAMA_MANIFEST] + [i.arsip for i in isi]
+        assert zf.read("data/sub/titik.json") == (repo / "data" / "sub" / "titik.json").read_bytes()
+        baca = zf.read(paket_data.NAMA_BACA).decode("utf-8")
+        assert all(i.arsip in baca for i in isi)
+        assert paket_data.teks_manifest(isi) == zf.read(paket_data.NAMA_MANIFEST).decode("utf-8")
+
+
+def test_zip_deterministik(repo):
+    pertama = paket_data.buat_zip(paket_data.daftar_isi(repo))
+    (repo / "data" / "harga.csv").touch()
+    assert paket_data.buat_zip(paket_data.daftar_isi(repo)) == pertama, "waktu ubah berkas tidak memengaruhi ZIP"
+
+
+def test_tanda_isi_berubah_kalau_berkas_berubah(repo):
+    awal = paket_data.tanda_isi(repo)
+    assert [t[0] for t in awal] == [i.arsip for i in paket_data.daftar_isi(repo)]
+    (repo / "data" / "harga.csv").write_text("tanggal,harga\n2026-01-01,1\n", encoding="utf-8")
+    assert paket_data.tanda_isi(repo) != awal
+
+
+def test_nama_berkas_zip_dari_nama_repo():
+    assert paket_data.nama_berkas_zip() == f"{paket_data.NAMA_REPO}-paket-data.zip"
+    assert paket_data.NAMA_REPO and "/" not in paket_data.NAMA_REPO
