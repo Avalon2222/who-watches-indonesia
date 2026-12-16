@@ -1,4 +1,5 @@
 """Tes modul penyaring: jenis kolom, syarat per kolom, penerapannya, sintaks teks, dan ringkasannya."""
+import json
 
 import pandas as pd
 import pytest
@@ -80,3 +81,95 @@ def test_terapkan_menggabungkan_syarat_dengan_dan(korban):
     hasil = ps.terapkan(korban, [ps.syarat_rentang("tahun", 2025, 2025), ps.syarat_pilihan("negara", ["Ukraina", "Sudan"])])
     assert list(hasil.index) == [1, 2], "indeks dan urutan asli dipertahankan"
     assert ps.topeng(korban, [ps.syarat_rentang("korban", 1000, 2000)]).sum() == 0
+
+
+def test_keterangan_dan_tabel_syarat():
+    assert ps.keterangan(ps.syarat_rentang("korban", 100, 1500.5)) == "korban antara 100 dan 1.500,50"
+    assert ps.keterangan(ps.syarat_rentang("tahun", 2025, 2025)) == "tahun = 2.025"
+    assert ps.keterangan(ps.syarat_pilihan("negara", ["Ukraina"])) == "negara = Ukraina"
+    assert ps.keterangan(ps.syarat_pilihan("negara", ["Ukraina", "Sudan"])) == "negara salah satu dari Sudan, Ukraina"
+    assert ps.keterangan(ps.syarat_teks("judul", "serangan")) == 'judul mengandung "serangan"'
+    assert ps.tabel_syarat([ps.syarat_teks("judul", "x")]) == [{"Kolom": "judul", "Jenis": "teks", "Syarat": 'judul mengandung "x"'}]
+    assert ps.tabel_syarat([]) == []
+
+
+def test_teks_ringkasan_tiga_keadaan():
+    syarat = [ps.syarat_rentang("korban", 100, 500), ps.syarat_pilihan("negara", ["Ukraina"])]
+    assert ps.teks_ringkasan(4567, 4567, []) == "Belum ada syarat; semua 4.567 baris tampil."
+    assert ps.teks_ringkasan(4567, 123, syarat) == ("123 dari 4.567 baris (2,7 %) lolos 2 syarat: "
+                                                   "korban antara 100 dan 500; negara = Ukraina.")
+    assert ps.teks_ringkasan(10, 0, syarat[:1]) == "Tidak ada baris yang lolos 1 syarat: korban antara 100 dan 500."
+    assert ps.format_persen(1, 0) == "–"
+
+
+def test_urai_sintaks_teks(korban):
+    assert ps.urai("korban=100..500", korban) == ps.syarat_rentang("korban", 100, 500)
+    assert ps.urai("korban = 1.000,5 .. 2e3", korban) == ps.syarat_rentang("korban", 1000.5, 2000), "spasi dan gaya angka Indonesia"
+    assert ps.urai("tahun=2025", korban) == ps.syarat_rentang("tahun", 2025, 2025), "satu nilai pada kolom angka = sama persis"
+    assert ps.urai("negara=Ukraina|Sudan", korban) == ps.syarat_pilihan("negara", ["Sudan", "Ukraina"])
+    assert ps.urai("judul~serangan", korban) == ps.syarat_teks("judul", "serangan")
+    assert ps.urai("tahun~202", korban) == ps.syarat_teks("tahun", "202"), "~ boleh pada kolom apa pun"
+    assert ps.urai("judul~a=b", korban) == ps.syarat_teks("judul", "a=b"), "tanda sama dengan setelah ~ ikut potongan"
+    panjang = pd.DataFrame({"nama": [f"nama {i}" for i in range(40)]})
+    with pytest.raises(ValueError, match="nama~kata"):
+        ps.urai("nama=nama 1", panjang)
+    for salah in ("korban", "tidak_ada=1", "kosong=1", "korban=a..b", "korban=500..100", "negara=", "judul~ "):
+        with pytest.raises(ValueError):
+            ps.urai(salah, korban)
+
+
+@pytest.fixture
+def folder(tmp_path):
+    (tmp_path / "negara.csv").write_text(
+        "negara,tahun,korban,judul\nA,2023,10,Serangan pagi\nA,2024,30,Banjir\nB,2024,5,Serangan malam\nB,2025,7,Pemilu\n",
+        encoding="utf-8")
+    (tmp_path / "kosong.csv").write_text("x,y\n,\n,\n", encoding="utf-8")
+    (tmp_path / "pelabuhan.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"negara": "Indonesia", "nama": "Tanjung Priok"}, "geometry": None},
+        {"type": "Feature", "properties": {"negara": "Singapura", "nama": "Tuas"}, "geometry": None},
+    ]}), encoding="utf-8")
+    (tmp_path / "rusak.json").write_text("{bukan json", encoding="utf-8")
+    (tmp_path / "SUMBER_DATA.md").write_text("# catatan\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_muat_berkas_tabel_hanya_tabel_yang_bisa_disaring(folder):
+    tabel = ps.muat_berkas_tabel(folder)
+    assert list(tabel) == ["negara.csv", "pelabuhan.geojson"], "tabel kosong, berkas rusak, dan Markdown dilewati"
+    assert ps.jenis_kolom(tabel["pelabuhan.geojson"]) == {"negara": ps.KATEGORI, "nama": ps.KATEGORI}
+    assert ps.muat_berkas_tabel(folder / "tidak_ada") == {}
+
+
+def test_saring_berkas_dan_ringkas_kolom(folder):
+    tabel, hasil, daftar = ps.saring_berkas("negara.csv", ("tahun=2024..2025", "judul~serangan"), folder)
+    assert len(tabel) == 4 and list(hasil["negara"]) == ["B"]
+    assert [ps.keterangan(s) for s in daftar] == ["tahun antara 2.024 dan 2.025", 'judul mengandung "serangan"']
+    assert ps.ringkas_kolom(tabel) == [
+        {"Kolom": "negara", "Jenis": "kategori", "Isi": "A | B"},
+        {"Kolom": "tahun", "Jenis": "angka", "Isi": "2.023 .. 2.025"},
+        {"Kolom": "korban", "Jenis": "angka", "Isi": "5 .. 30"},
+        {"Kolom": "judul", "Jenis": "kategori", "Isi": "Banjir | Pemilu | Serangan malam | Serangan pagi"},
+    ]
+    with pytest.raises(FileNotFoundError):
+        ps.saring_berkas("tidak_ada.csv", (), folder)
+
+
+def test_berkas_contoh_dan_syarat_contoh_berlaku_di_data_asli():
+    tabel, hasil, daftar = ps.saring_berkas(ps.BERKAS_CONTOH, ps.CONTOH)
+    assert len(daftar) == len(ps.CONTOH) >= 1
+    assert 0 < len(hasil) < len(tabel), "syarat contoh harus menyaring sebagian, bukan semua atau tidak sama sekali"
+
+
+def test_main_mencetak_ringkasan(folder, capsys, monkeypatch):
+    monkeypatch.setattr(ps, "FOLDER_DATA", folder)
+    assert ps.main(["data/negara.csv", "korban=10..30"]) == 0
+    keluar = capsys.readouterr().out
+    assert keluar.startswith(f"{ps.JUDUL} negara.csv\n")
+    assert "2 dari 4 baris (50,0 %) lolos 1 syarat: korban antara 10 dan 30." in keluar
+    assert keluar.count("\n  ") == 2, "dua baris contoh hasil"
+    assert ps.main(["negara.csv"]) == 0
+    keluar = capsys.readouterr().out
+    assert "negara (kategori): A | B" in keluar and "Belum ada syarat; semua 4 baris tampil." in keluar
+    assert ps.main(["negara.csv", "korban=x"]) == 1
+    assert capsys.readouterr().err.startswith("Gagal: ")
+    assert ps.main(["tidak_ada.csv"]) == 1
