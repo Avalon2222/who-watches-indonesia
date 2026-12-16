@@ -6,14 +6,26 @@ memuat satu kata. Modul ini mengenali jenis tiap kolom dari isinya (angka, kateg
 kolom, menerapkannya sebagai satu topeng boolean (semua syarat berlaku sekaligus), lalu merangkum berapa baris yang
 lolos. Semua fungsi murni (tanpa Streamlit) supaya mudah dites; ``app.py`` cukup memanggil :func:`muat_berkas_tabel`
 sekali (di-cache) lalu :func:`terapkan` setiap kali syaratnya berubah.
+
+Syarat juga bisa ditulis sebagai teks pendek supaya bisa dipakai dari terminal: ``korban=100..500`` (rentang angka),
+``negara=Ukraina|Sudan`` (salah satu nilai), dan ``judul~serangan`` (mengandung potongan teks)::
+
+    python -m src.penyaring                                   # berkas contoh dengan syarat contoh
+    python -m src.penyaring data/berkas.csv                   # tanpa syarat: jenis dan isi tiap kolom
+    python -m src.penyaring data/berkas.csv "korban=100..500" "negara=Ukraina|Sudan"
 """
 
 from __future__ import annotations
 
+import re
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 
+from src.cuplikan import FOLDER_DATA, daftar_berkas, ekstensi
+from src.dua_periode import format_angka, muat_tabel
 from src.pencarian import rapikan, rapikan_seri
 
 JUDUL = "🎛️ Saring tabel per kolom"
@@ -22,12 +34,16 @@ PENGANTAR = (
     "dengan daftar nilai, dan kolom teks dengan potongan kata. Semua syarat berlaku sekaligus; jumlah baris yang lolos "
     "selalu dilaporkan, dan hasilnya bisa diunduh sebagai CSV."
 )
+BERKAS_CONTOH = "katalog_satelit.csv"
 #: Syarat contoh untuk terminal dan README, dalam sintaks :func:`urai`.
+CONTOH = ("negara_kode~CN", "orbit_gcat~LEO")
 ANGKA, KATEGORI, TEKS = "angka", "kategori", "teks"
 JENIS = (ANGKA, KATEGORI, TEKS)
 #: Kolom teks dengan nilai berbeda sebanyak ini atau kurang disaring lewat daftar pilihan, selebihnya lewat potongan kata.
 MAKS_PILIHAN = 30
 MIN_ANGKA = 0.8
+MAKS_CONTOH = 5
+_POLA_RENTANG = re.compile(r"^\s*(-?[\d.,]+(?:e-?\d+)?)\s*\.\.\s*(-?[\d.,]+(?:e-?\d+)?)\s*$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -160,3 +176,143 @@ def topeng(df: pd.DataFrame, daftar: list[Syarat] | tuple[Syarat, ...]) -> pd.Se
 def terapkan(df: pd.DataFrame, daftar: list[Syarat] | tuple[Syarat, ...]) -> pd.DataFrame:
     """Baris yang lolos semua syarat, urutan dan indeks aslinya dipertahankan."""
     return df[topeng(df, daftar)]
+
+
+def keterangan(syarat: Syarat) -> str:
+    """Kalimat pendek satu syarat: ``korban antara 100 dan 500`` · ``negara salah satu dari Sudan, Ukraina`` ·
+    ``negara = Ukraina`` · ``judul mengandung "serangan"``."""
+    if syarat.jenis == ANGKA:
+        bawah, atas = syarat.nilai
+        if bawah == atas:
+            return f"{syarat.kolom} = {format_angka(bawah)}"
+        return f"{syarat.kolom} antara {format_angka(bawah)} dan {format_angka(atas)}"
+    if syarat.jenis == KATEGORI:
+        if len(syarat.nilai) == 1:
+            return f"{syarat.kolom} = {syarat.nilai[0]}"
+        return f"{syarat.kolom} salah satu dari {', '.join(syarat.nilai)}"
+    return f'{syarat.kolom} mengandung "{syarat.nilai[0]}"'
+
+
+def tabel_syarat(daftar: list[Syarat] | tuple[Syarat, ...]) -> list[dict]:
+    """Baris tabel syarat aktif: kolom, jenis, dan keterangannya."""
+    return [{"Kolom": s.kolom, "Jenis": s.jenis, "Syarat": keterangan(s)} for s in daftar]
+
+
+def format_persen(bagian: int, total: int) -> str:
+    """``2,7 %`` dari ``bagian/total``; ``–`` kalau totalnya nol."""
+    if total <= 0:
+        return "–"
+    return f"{bagian / total * 100:.1f} %".replace(".", ",")
+
+
+def teks_ringkasan(total: int, lolos: int, daftar: list[Syarat] | tuple[Syarat, ...]) -> str:
+    """Satu kalimat: ``Belum ada syarat; semua 4.567 baris tampil.`` · ``123 dari 4.567 baris (2,7 %) lolos 2 syarat:
+    korban antara 100 dan 500; negara = Ukraina.`` · ``Tidak ada baris yang lolos 1 syarat: ...``"""
+    if not daftar:
+        return f"Belum ada syarat; semua {format_angka(total)} baris tampil."
+    rincian = "; ".join(keterangan(s) for s in daftar)
+    if lolos == 0:
+        return f"Tidak ada baris yang lolos {len(daftar)} syarat: {rincian}."
+    return (f"{format_angka(lolos)} dari {format_angka(total)} baris ({format_persen(lolos, total)}) lolos "
+            f"{len(daftar)} syarat: {rincian}.")
+
+
+def _angka_teks(teks: str) -> float:
+    """``1.234,5`` dan ``1234.5`` sama-sama terbaca; ``ValueError`` kalau bukan angka."""
+    t = teks.strip()
+    if "," in t and "." in t:
+        t = t.replace(".", "").replace(",", ".")
+    elif "," in t:
+        t = t.replace(",", ".")
+    try:
+        return float(t)
+    except ValueError as e:
+        raise ValueError(f"{teks!r} bukan angka") from e
+
+
+def urai(teks: str, df: pd.DataFrame) -> Syarat:
+    """Syarat dari teks pendek: ``kolom=a..b`` rentang angka, ``kolom=a|b|c`` salah satu nilai, ``kolom~kata`` mengandung
+    teks. Tanda ``=`` pada kolom angka dengan satu nilai berarti sama persis; pada kolom teks panjang pakai ``~``.
+    ``ValueError`` kalau bentuknya salah atau kolomnya tidak ada."""
+    if "~" in teks and ("=" not in teks or teks.index("~") < teks.index("=")):
+        kolom, potongan = teks.split("~", 1)
+        if kolom.strip() not in df.columns:
+            raise ValueError(f"kolom {kolom.strip()!r} tidak ada di tabel")
+        return syarat_teks(kolom.strip(), potongan)
+    if "=" not in teks:
+        raise ValueError(f"syarat {teks!r} harus berbentuk kolom=nilai, kolom=a..b, kolom=a|b, atau kolom~kata")
+    kolom, nilai = (bagian.strip() for bagian in teks.split("=", 1))
+    jenis = jenis_kolom(df).get(kolom)
+    if jenis is None:
+        raise ValueError(f"kolom {kolom!r} tidak ada di tabel atau seluruhnya kosong")
+    if jenis == ANGKA:
+        m = _POLA_RENTANG.match(nilai)
+        if m:
+            return syarat_rentang(kolom, _angka_teks(m.group(1)), _angka_teks(m.group(2)))
+        angka = _angka_teks(nilai)
+        return syarat_rentang(kolom, angka, angka)
+    if jenis == KATEGORI:
+        return syarat_pilihan(kolom, nilai.split("|"))
+    raise ValueError(f"kolom {kolom!r} berisi teks panjang; saring dengan {kolom}~kata")
+
+
+def muat_berkas_tabel(folder: Path = FOLDER_DATA) -> dict[str, pd.DataFrame]:
+    """Semua berkas data di ``folder`` yang punya kolom yang bisa disaring, dipetakan dari jalur relatifnya (urut nama)."""
+    folder = Path(folder)
+    hasil = {}
+    for path in daftar_berkas(folder):
+        tabel = muat_tabel(path)
+        if tabel is not None and jenis_kolom(tabel):
+            hasil[path.relative_to(folder).as_posix()] = tabel
+    return hasil
+
+
+def saring_berkas(berkas: str = BERKAS_CONTOH, syarat: list[str] | tuple[str, ...] = (),
+                  folder: Path = FOLDER_DATA) -> tuple[pd.DataFrame, pd.DataFrame, list[Syarat]]:
+    """Jalan pintas untuk terminal dan tes: ``(tabel asli, hasil saringan, daftar syarat)`` dari teks syarat."""
+    tabel = muat_tabel(Path(folder) / berkas)
+    if tabel is None:
+        raise FileNotFoundError(f"berkas {berkas!r} tidak bisa dibaca sebagai tabel")
+    daftar = [urai(t, tabel) for t in syarat]
+    return tabel, terapkan(tabel, daftar), daftar
+
+
+def ringkas_kolom(df: pd.DataFrame) -> list[dict]:
+    """Satu baris per kolom yang bisa disaring: jenis dan isinya (rentang, daftar pilihan, atau jumlah nilai berbeda)."""
+    hasil = []
+    for nama, jenis in jenis_kolom(df).items():
+        if jenis == ANGKA:
+            bawah, atas = rentang(df[nama])
+            isi = f"{format_angka(bawah)} .. {format_angka(atas)}"
+        elif jenis == KATEGORI:
+            isi = " | ".join(pilihan(df[nama]))
+        else:
+            isi = f"{format_angka(teks_seri(df[nama]).nunique())} nilai berbeda"
+        hasil.append({"Kolom": nama, "Jenis": jenis, "Isi": isi})
+    return hasil
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m src.penyaring [berkas [syarat ...]]``; tanpa argumen memakai :data:`BERKAS_CONTOH` dan :data:`CONTOH`."""
+    arg = sys.argv[1:] if argv is None else list(argv)
+    berkas = arg[0] if arg else BERKAS_CONTOH
+    if berkas.startswith("data/"):
+        berkas = berkas[5:]
+    syarat = tuple(arg[1:]) if arg else CONTOH
+    try:
+        tabel, hasil, daftar = saring_berkas(berkas, syarat, FOLDER_DATA)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Gagal: {e}", file=sys.stderr)
+        return 1
+    print(f"{JUDUL} {berkas}")
+    if not daftar:
+        for baris in ringkas_kolom(tabel):
+            print(f"  {baris['Kolom']} ({baris['Jenis']}): {baris['Isi']}")
+    print(teks_ringkasan(len(tabel), len(hasil), daftar))
+    for _, baris in hasil.head(MAKS_CONTOH).iterrows():
+        print("  " + " | ".join(f"{k}: {_teks(v)}" for k, v in baris.items()))
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())
