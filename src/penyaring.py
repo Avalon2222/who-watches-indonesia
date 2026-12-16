@@ -325,5 +325,20 @@ def tabel_tampil(df: pd.DataFrame, n: int = MAKS_TAMPIL) -> pd.DataFrame:
     return potongan
 
 
+def csv_hasil(df: pd.DataFrame) -> str:
+    """Hasil saringan sebagai CSV tanpa indeks, siap diunduh."""
+    return df.to_csv(index=False)
+
+
+def nama_berkas_csv(berkas: str, daftar: list[Syarat] | tuple[Syarat, ...]) -> str:
+    """``saring_berita_besar_2syarat.csv`` · ``saring_berita_besar_semua.csv`` (nama berkas asal tanpa ekstensi, huruf
+    dan angka saja)."""
+    nama = Path(berkas).name
+    nama = nama[: -len(ekstensi(nama))] if ekstensi(nama) else nama
+    nama = re.sub(r"[^0-9A-Za-z]+", "_", nama).strip("_") or "tabel"
+    akhiran = f"{len(daftar)}syarat" if daftar else "semua"
+    return f"saring_{nama}_{akhiran}.csv"
+
+
 if __name__ == "__main__":  # pragma: no cover
     sys.exit(main())

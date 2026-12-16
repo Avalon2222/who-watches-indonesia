@@ -193,6 +193,7 @@ def test_saring_tabel_bawaan_lalu_satu_syarat_contoh(app):
     assert app.multiselect(key="saring_kolom").value == []
     assert blok.caption[1].value == penyaring.teks_ringkasan(len(df), len(df), [])
     assert len(blok.dataframe) == 1 and len(blok.dataframe[0].value) == min(len(df), penyaring.MAKS_TAMPIL)
+    assert [b.label for b in blok.download_button] == ["⬇️ Unduh hasil saringan (.csv)"]
     syarat = penyaring.urai(penyaring.CONTOH[0], df)
     assert syarat.jenis == jenis[syarat.kolom], "syarat contoh harus memakai jenis kolom yang sama dengan widget-nya"
     app.multiselect(key="saring_kolom").select(syarat.kolom).run()
