@@ -180,3 +180,12 @@ def test_tabel_tampil_mengubah_isi_bersarang_jadi_teks():
     tampil = ps.tabel_tampil(df, 2)
     assert list(tampil["a"]) == ["{'x': 1}", "[1, 2]"] and list(tampil["b"]) == [1, 2]
     assert len(ps.tabel_tampil(df)) == 3
+
+
+def test_csv_hasil_dan_nama_berkas(korban):
+    hasil = ps.terapkan(korban, [ps.syarat_pilihan("negara", ["Sudan"])])
+    teks = ps.csv_hasil(hasil)
+    assert teks.splitlines()[0] == "negara,tahun,korban,judul,militer,kosong,catatan" and len(teks.splitlines()) == 2
+    assert ps.nama_berkas_csv("berita_besar.csv", []) == "saring_berita_besar_semua.csv"
+    assert ps.nama_berkas_csv("sub/Data Kapal.csv.gz", [ps.syarat_teks("a", "b")] * 2) == "saring_Data_Kapal_2syarat.csv"
+    assert ps.nama_berkas_csv("???.json", []) == "saring_tabel_semua.csv"
