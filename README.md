@@ -175,6 +175,27 @@ python -m src.kamus_data          # tulis ulang docs/KAMUS_DATA.md
 python -m src.kamus_data --cek    # pastikan berkas dan kolomnya masih sama (keluar 1 kalau beda)
 ```
 
+## 🎛️ Saring tabel per kolom
+
+Di tab penjelasan ada ekspander **🎛️ Saring tabel per kolom**. Pilih satu berkas data lalu kolom yang ingin disaring:
+kolom angka disaring dengan penggeser rentang, kolom kategori dengan daftar nilai, dan kolom teks dengan potongan kata.
+Semua syarat berlaku sekaligus, jumlah baris yang lolos selalu dilaporkan (juga kalau nol), dan hasilnya bisa diunduh
+sebagai CSV lengkap walau layar hanya menampilkan 200 baris pertama.
+
+Dari terminal, syarat ditulis sebagai teks pendek: `kolom=a..b` (rentang angka), `kolom=a|b` (salah satu nilai), dan
+`kolom~kata` (mengandung potongan teks):
+
+```bash
+python -m src.penyaring                           # berkas contoh dengan syarat contoh
+python -m src.penyaring data/katalog_satelit.csv  # tanpa syarat: jenis dan isi tiap kolom
+python -m src.penyaring data/katalog_satelit.csv "negara_kode~CN" "orbit_gcat~LEO"
+```
+
+Semua logikanya murni di `src/penyaring.py` dan diuji di `tests/test_penyaring.py`. Jenis kolom dikenali dari isinya
+(angka kalau 80 % selnya terbaca sebagai angka, kategori kalau nilai berbedanya 30 atau kurang, selebihnya teks), sel
+kosong tidak pernah lolos syarat, dan pencocokan teks tidak peka huruf besar maupun aksen, sama seperti pencarian
+global.
+
 ## 🏆 Klasemen
 
 Di tab penjelasan ada ekspander **🏆 Klasemen**. Pilih satu berkas data, kolom kategorinya (misalnya negara atau
