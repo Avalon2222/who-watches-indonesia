@@ -173,3 +173,10 @@ def test_main_mencetak_ringkasan(folder, capsys, monkeypatch):
     assert ps.main(["negara.csv", "korban=x"]) == 1
     assert capsys.readouterr().err.startswith("Gagal: ")
     assert ps.main(["tidak_ada.csv"]) == 1
+
+
+def test_tabel_tampil_mengubah_isi_bersarang_jadi_teks():
+    df = pd.DataFrame({"a": [{"x": 1}, [1, 2], None], "b": [1, 2, 3]})
+    tampil = ps.tabel_tampil(df, 2)
+    assert list(tampil["a"]) == ["{'x': 1}", "[1, 2]"] and list(tampil["b"]) == [1, 2]
+    assert len(ps.tabel_tampil(df)) == 3
