@@ -178,3 +178,33 @@ def test_paket_data_lengkap_bisa_diunduh(app):
     assert [c.value for c in blok.caption] == [paket_data.PENGANTAR, paket_data.teks_ringkasan(isi)]
     assert list(blok.dataframe[0].value["Berkas"]) == [i.arsip for i in isi]
     assert [b.label for b in blok.download_button] == ["⬇️ Unduh paket data (.zip)"]
+
+
+def test_saring_tabel_bawaan_lalu_satu_syarat_contoh(app):
+    from src import penyaring
+    blok = next(e for e in app.expander if e.label == penyaring.JUDUL)
+    assert blok.caption[0].value == penyaring.PENGANTAR
+    tabel = penyaring.muat_berkas_tabel()
+    assert app.selectbox(key="saring_berkas").options == list(tabel)
+    assert app.selectbox(key="saring_berkas").value == penyaring.BERKAS_CONTOH
+    df = tabel[penyaring.BERKAS_CONTOH]
+    jenis = penyaring.jenis_kolom(df)
+    assert app.multiselect(key="saring_kolom").options == list(jenis)
+    assert app.multiselect(key="saring_kolom").value == []
+    assert blok.caption[1].value == penyaring.teks_ringkasan(len(df), len(df), [])
+    assert len(blok.dataframe) == 1 and len(blok.dataframe[0].value) == min(len(df), penyaring.MAKS_TAMPIL)
+    syarat = penyaring.urai(penyaring.CONTOH[0], df)
+    assert syarat.jenis == jenis[syarat.kolom], "syarat contoh harus memakai jenis kolom yang sama dengan widget-nya"
+    app.multiselect(key="saring_kolom").select(syarat.kolom).run()
+    if syarat.jenis == penyaring.KATEGORI:
+        for nilai in syarat.nilai:
+            app.multiselect(key=f"saring_nilai_{syarat.kolom}").select(nilai).run()
+    else:
+        assert syarat.jenis == penyaring.TEKS
+        app.text_input(key=f"saring_nilai_{syarat.kolom}").set_value(syarat.nilai[0]).run()
+    blok = next(e for e in app.expander if e.label == penyaring.JUDUL)
+    hasil = penyaring.terapkan(df, [syarat])
+    assert 0 < len(hasil) < len(df)
+    assert blok.caption[1].value == penyaring.teks_ringkasan(len(df), len(hasil), [syarat])
+    assert list(blok.dataframe[0].value["Syarat"]) == [penyaring.keterangan(syarat)]
+    assert len(blok.dataframe[1].value) == min(len(hasil), penyaring.MAKS_TAMPIL)

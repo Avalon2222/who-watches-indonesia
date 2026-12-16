@@ -34,6 +34,7 @@ PENGANTAR = (
     "dengan daftar nilai, dan kolom teks dengan potongan kata. Semua syarat berlaku sekaligus; jumlah baris yang lolos "
     "selalu dilaporkan, dan hasilnya bisa diunduh sebagai CSV."
 )
+TANPA_DATA = "Tidak ada berkas data yang bisa disaring."
 BERKAS_CONTOH = "katalog_satelit.csv"
 #: Syarat contoh untuk terminal dan README, dalam sintaks :func:`urai`.
 CONTOH = ("negara_kode~CN", "orbit_gcat~LEO")
@@ -42,6 +43,7 @@ JENIS = (ANGKA, KATEGORI, TEKS)
 #: Kolom teks dengan nilai berbeda sebanyak ini atau kurang disaring lewat daftar pilihan, selebihnya lewat potongan kata.
 MAKS_PILIHAN = 30
 MIN_ANGKA = 0.8
+MAKS_TAMPIL = 200
 MAKS_CONTOH = 5
 _POLA_RENTANG = re.compile(r"^\s*(-?[\d.,]+(?:e-?\d+)?)\s*\.\.\s*(-?[\d.,]+(?:e-?\d+)?)\s*$", re.IGNORECASE)
 
@@ -312,6 +314,15 @@ def main(argv: list[str] | None = None) -> int:
     for _, baris in hasil.head(MAKS_CONTOH).iterrows():
         print("  " + " | ".join(f"{k}: {_teks(v)}" for k, v in baris.items()))
     return 0
+
+
+def tabel_tampil(df: pd.DataFrame, n: int = MAKS_TAMPIL) -> pd.DataFrame:
+    """``n`` baris pertama dengan kolom bertipe objek diubah ke teks supaya aman ditampilkan (isi JSON bersarang)."""
+    potongan = df.head(n).copy()
+    for nama in potongan.columns:
+        if potongan[nama].dtype == object:
+            potongan[nama] = teks_seri(potongan[nama])
+    return potongan
 
 
 if __name__ == "__main__":  # pragma: no cover

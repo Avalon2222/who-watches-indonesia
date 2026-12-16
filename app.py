@@ -25,7 +25,7 @@ import streamlit as st
 
 from src import (
     aksesibel, cuplikan, dua_periode, glosarium, kamus_data, kesegaran, klasemen, klasifikasi, laporan, muat_data,
-    mulai_cepat, orbit, paket_data, panduan, pencarian, ringkasan, sitasi, tautan, wilayah,
+    mulai_cepat, orbit, paket_data, panduan, pencarian, penyaring, ringkasan, sitasi, tautan, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
@@ -89,6 +89,12 @@ def muat_tabel_periode():
 def muat_tabel_klasemen():
     """Berkas data yang punya kolom kategori, dimuat sekali untuk 🏆 Klasemen."""
     return klasemen.muat_berkas_kategori()
+
+
+@st.cache_data(show_spinner="Memuat berkas data untuk disaring…")
+def muat_tabel_penyaring():
+    """Berkas data yang punya kolom yang bisa disaring, dimuat sekali untuk 🎛️ Saring tabel per kolom."""
+    return penyaring.muat_berkas_tabel()
 
 
 @st.cache_data(show_spinner="Menyiapkan paket data…")
@@ -713,6 +719,50 @@ with tab_cara:
             st.dataframe(pd.DataFrame(kamus_data.tabel_kolom(berkas_kamus)), hide_index=True, width="stretch")
             st.download_button("⬇️ Unduh kamus data (.md)", kamus_data.teks_markdown(kamus),
                                kamus_data.NAMA_BERKAS, "text/markdown", key="unduh_kamus")
+    # APA: saring baris satu berkas data dengan syarat per kolom. MENGAPA: "tunjukkan hanya baris yang ..." adalah langkah
+    # pertama sebelum menghitung apa pun, dan hasilnya harus bisa dibawa pulang sebagai CSV, bukan hanya dilihat di layar.
+    with st.expander(penyaring.JUDUL):
+        st.caption(penyaring.PENGANTAR)
+        ps_tabel = muat_tabel_penyaring()
+        if not ps_tabel:
+            st.info(penyaring.TANPA_DATA)
+        else:
+            ps_nama = list(ps_tabel)
+            ps_berkas = st.selectbox(
+                "Berkas data", ps_nama, key="saring_berkas",
+                index=ps_nama.index(penyaring.BERKAS_CONTOH) if penyaring.BERKAS_CONTOH in ps_nama else 0,
+            )
+            ps_df = ps_tabel[ps_berkas]
+            ps_jenis = penyaring.jenis_kolom(ps_df)
+            ps_kolom = st.multiselect("Kolom yang disaring", list(ps_jenis), key="saring_kolom",
+                                      placeholder="pilih satu kolom atau lebih")
+            ps_syarat = []
+            for ps_k in ps_kolom:
+                ps_seri = ps_df[ps_k]
+                if ps_jenis[ps_k] == penyaring.ANGKA:
+                    ps_bawah, ps_atas = penyaring.rentang(ps_seri)
+                    if penyaring.bulat(ps_seri):
+                        ps_bawah, ps_atas = int(ps_bawah), int(ps_atas)
+                    if ps_bawah == ps_atas:
+                        st.caption(f"{ps_k}: semua nilainya {penyaring.format_angka(ps_bawah)}, tidak perlu disaring.")
+                        continue
+                    ps_pilih = st.slider(f"{ps_k} (angka)", ps_bawah, ps_atas, (ps_bawah, ps_atas),
+                                         key=f"saring_nilai_{ps_k}")
+                    ps_syarat.append(penyaring.syarat_rentang(ps_k, *ps_pilih))
+                elif ps_jenis[ps_k] == penyaring.KATEGORI:
+                    ps_pilih = st.multiselect(f"{ps_k} (kategori)", penyaring.pilihan(ps_seri),
+                                              key=f"saring_nilai_{ps_k}", placeholder="semua nilai")
+                    if ps_pilih:
+                        ps_syarat.append(penyaring.syarat_pilihan(ps_k, ps_pilih))
+                else:
+                    ps_kata = st.text_input(f"{ps_k} (teks)", key=f"saring_nilai_{ps_k}", placeholder="potongan kata")
+                    if ps_kata.strip():
+                        ps_syarat.append(penyaring.syarat_teks(ps_k, ps_kata))
+            ps_hasil = penyaring.terapkan(ps_df, ps_syarat)
+            st.caption(penyaring.teks_ringkasan(len(ps_df), len(ps_hasil), ps_syarat))
+            if ps_syarat:
+                st.dataframe(pd.DataFrame(penyaring.tabel_syarat(ps_syarat)), hide_index=True, width="stretch")
+            st.dataframe(penyaring.tabel_tampil(ps_hasil), hide_index=True, width="stretch")
     # APA: klasemen kategori menurut satu ukuran. MENGAPA: "siapa yang paling besar?" adalah pertanyaan pertama pada
     # tabel apa pun, dan jawabannya tidak boleh bergantung pada pengurutan manual di spreadsheet.
     with st.expander(klasemen.JUDUL):
