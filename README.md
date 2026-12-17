@@ -266,6 +266,21 @@ python -m src.cuplikan          # tulis cuplikan baru
 python -m src.cuplikan --cek    # hanya tampilkan perbedaan (keluar 1 kalau ada yang berubah)
 ```
 
+## 📗 Ekspor ke Excel
+
+Lebih nyaman mengolah angka di spreadsheet? Bagian **📗 Ekspor ke Excel** di aplikasi menyediakan satu buku kerja
+`.xlsx` berisi semua berkas tabel di `data/`: lembar **Daftar isi** di depan (nama lembar, berkas asal, jumlah baris
+dan kolom, lengkap dengan tautan ke tiap lembar), lalu satu lembar per berkas dengan baris judul yang dibekukan dan
+lebar kolom yang disesuaikan. Isi JSON bersarang ditulis sebagai teks, dan tabel yang melebihi batas baris Excel
+dipotong dengan catatan di daftar isi. Isi yang sama selalu menghasilkan berkas yang sama persis.
+
+Buku kerja yang sama bisa dibuat dan diperiksa dari terminal:
+
+```bash
+python -m src.ekspor_excel                       # tulis -semua-tabel.xlsx
+python -m src.ekspor_excel --cek -semua-tabel.xlsx   # cocokkan isi lembar dengan data/ saat ini
+```
+
 ## 📦 Paket data lengkap
 
 Ingin mengolah ulang angkanya sendiri? Bagian **📦 Paket data lengkap** di aplikasi menyediakan satu ZIP berisi
