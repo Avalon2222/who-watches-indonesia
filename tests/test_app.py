@@ -209,3 +209,12 @@ def test_saring_tabel_bawaan_lalu_satu_syarat_contoh(app):
     assert blok.caption[1].value == penyaring.teks_ringkasan(len(df), len(hasil), [syarat])
     assert list(blok.dataframe[0].value["Syarat"]) == [penyaring.keterangan(syarat)]
     assert len(blok.dataframe[1].value) == min(len(hasil), penyaring.MAKS_TAMPIL)
+
+
+def test_ekspor_excel_semua_tabel_bisa_diunduh(app):
+    from src import ekspor_excel
+    blok = next(e for e in app.expander if e.label == ekspor_excel.JUDUL)
+    daftar = ekspor_excel.daftar_isi(ekspor_excel.muat_tabel_semua())
+    assert [c.value for c in blok.caption] == [ekspor_excel.PENGANTAR, ekspor_excel.teks_ringkasan(daftar)]
+    assert list(blok.dataframe[0].value["berkas"]) == [d["berkas"] for d in daftar]
+    assert [b.label for b in blok.download_button] == ["⬇️ Unduh semua tabel (.xlsx)"]
