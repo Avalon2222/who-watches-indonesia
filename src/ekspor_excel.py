@@ -213,3 +213,63 @@ def tetapkan_waktu_zip(data: bytes) -> bytes:
 def nama_berkas_excel() -> str:
     """Nama berkas unduhan, misalnya ``cut-the-cable-semua-tabel.xlsx``."""
     return f"{NAMA_REPO}-semua-tabel.xlsx"
+
+
+# ---------------------------------------------------------------------------- pemeriksa dan perintah terminal
+
+
+def periksa_excel(data: bytes, tabel: dict[str, pd.DataFrame]) -> list[str]:
+    """Cocokkan buku kerja dengan ``tabel`` saat ini; daftar masalah (kosong kalau semuanya cocok)."""
+    try:
+        buku = pd.read_excel(io.BytesIO(data), sheet_name=None, header=0)
+    except (ValueError, OSError, KeyError):
+        return ["bukan berkas Excel yang valid"]
+    if LEMBAR_DAFTAR not in buku:
+        return [f"lembar {LEMBAR_DAFTAR} tidak ada"]
+    masalah = []
+    tercatat = buku[LEMBAR_DAFTAR]
+    if list(tercatat.columns) != list(KOLOM_DAFTAR):
+        masalah.append(f"kolom lembar {LEMBAR_DAFTAR} tidak sesuai")
+        return masalah
+    harapan = {d["berkas"]: d for d in daftar_isi(tabel)}
+    ada = {str(b): int(n) for b, n in zip(tercatat["berkas"], tercatat["baris"])}
+    for berkas, d in harapan.items():
+        if berkas not in ada:
+            masalah.append(f"{berkas}: ada di data/ tetapi tidak tercatat di {LEMBAR_DAFTAR}")
+            continue
+        if d["lembar"] not in buku:
+            masalah.append(f"{berkas}: lembar {d['lembar']} tidak ada")
+            continue
+        baris = len(buku[d["lembar"]])
+        if baris != d["baris"]:
+            masalah.append(f"{berkas}: {format_angka(baris)} baris di Excel, {format_angka(d['baris'])} di data/")
+    for berkas in ada:
+        if berkas not in harapan:
+            masalah.append(f"{berkas}: tercatat di {LEMBAR_DAFTAR} tetapi tidak ada di data/")
+    return masalah
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Tulis buku kerja (bawaan) atau periksa berkas yang sudah ada (``--cek``); kembalikan kode keluar."""
+    pengurai = argparse.ArgumentParser(prog="python -m src.ekspor_excel", description=__doc__.split("\n\n")[0])
+    pengurai.add_argument("--keluar", default=nama_berkas_excel(), help="nama berkas .xlsx yang ditulis")
+    pengurai.add_argument("--cek", metavar="BERKAS", help="periksa berkas .xlsx ini, jangan menulis")
+    arg = pengurai.parse_args(argv)
+    tabel = muat_tabel_semua()
+    if arg.cek:
+        masalah = periksa_excel(Path(arg.cek).read_bytes(), tabel)
+        if masalah:
+            print(f"❌ {len(masalah)} masalah di {arg.cek}:")
+            for m in masalah:
+                print(f"  - {m}")
+            return 1
+        print(f"✅ {arg.cek} cocok dengan data/ ({teks_ringkasan(daftar_isi(tabel))})")
+        return 0
+    tujuan = Path(arg.keluar)
+    tujuan.write_bytes(buat_excel(tabel))
+    print(f"Ditulis {tujuan} - {teks_ringkasan(daftar_isi(tabel))}")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())
