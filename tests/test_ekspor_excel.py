@@ -100,3 +100,65 @@ def test_daftar_isi_repo_ini_mencakup_semua_berkas_tabel():
     assert tabel, "folder data/ harus punya minimal satu tabel"
     assert [d["berkas"] for d in daftar] == list(tabel)
     assert all(d["baris"] == min(len(tabel[d["berkas"]]), ekspor_excel.MAKS_BARIS) for d in daftar)
+
+
+
+@pytest.mark.parametrize("nilai, judul, lebar", [
+    ([], "id", 8.0),
+    (["x" * 20], "id", 22.0),
+    (["x" * 200], "id", 60.0),
+    ([1, 2], "judul_yang_panjang", 20.0),
+])
+def test_lebar_kolom_dari_judul_dan_isi_dengan_batas(nilai, judul, lebar):
+    assert ekspor_excel.lebar_kolom(pd.Series(nilai, dtype=object), judul) == lebar
+
+
+def test_buku_kerja_berisi_daftar_isi_di_depan_lalu_satu_lembar_per_berkas(folder):
+    tabel = ekspor_excel.muat_tabel_semua(folder)
+    buku = pd.read_excel(io.BytesIO(ekspor_excel.buat_excel(tabel)), sheet_name=None)
+    assert list(buku) == ["Daftar isi", "harga", "sub_harga", "titik"]
+    daftar = buku["Daftar isi"]
+    assert list(daftar.columns) == list(ekspor_excel.KOLOM_DAFTAR)
+    assert list(daftar["berkas"]) == ["harga.csv", "sub/harga.csv", "titik.json"]
+    assert list(buku["sub_harga"]["nilai"]) == [10, 20, 30]
+    assert list(buku["titik"]["tag"]) == ["['a', 'b']", "[]"]
+
+
+def test_lembar_punya_judul_beku_lebar_kolom_dan_tautan_daftar_isi(folder):
+    from openpyxl import load_workbook
+
+    tabel = ekspor_excel.muat_tabel_semua(folder)
+    wb = load_workbook(io.BytesIO(ekspor_excel.buat_excel(tabel)))
+    assert wb["sub_harga"].freeze_panes == "A2"
+    assert wb["sub_harga"].column_dimensions["A"].width == ekspor_excel.LEBAR_MIN
+    daftar = wb["Daftar isi"]
+    assert [daftar.cell(row=r, column=1).hyperlink.location for r in (2, 3, 4)] == \
+        ["'harga'!A1", "'sub_harga'!A1", "'titik'!A1"]
+    assert wb.properties.created == ekspor_excel.WAKTU_TETAP
+
+
+def test_buku_kerja_deterministik_walau_dibuat_di_detik_berbeda(folder):
+    import time
+    import zipfile
+
+    tabel = ekspor_excel.muat_tabel_semua(folder)
+    pertama = ekspor_excel.buat_excel(tabel)
+    time.sleep(1.1)
+    assert pertama == ekspor_excel.buat_excel(tabel)
+    with zipfile.ZipFile(io.BytesIO(pertama)) as arsip:
+        assert {i.date_time for i in arsip.infolist()} == {ekspor_excel.WAKTU_TETAP.timetuple()[:6]}
+
+
+def test_buku_kerja_tanpa_tabel_hanya_daftar_isi_kosong():
+    buku = pd.read_excel(io.BytesIO(ekspor_excel.buat_excel({})), sheet_name=None)
+    assert list(buku) == ["Daftar isi"] and buku["Daftar isi"].empty
+
+
+def test_nama_berkas_excel_dari_nama_repo():
+    assert ekspor_excel.nama_berkas_excel() == f"{ekspor_excel.NAMA_REPO}-semua-tabel.xlsx"
+    assert ekspor_excel.NAMA_REPO and "/" not in ekspor_excel.NAMA_REPO
+
+
+def test_openpyxl_tercatat_di_requirements():
+    baris = (AKAR / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    assert any(b.startswith("openpyxl==") for b in baris)
