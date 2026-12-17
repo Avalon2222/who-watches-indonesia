@@ -162,3 +162,53 @@ def test_nama_berkas_excel_dari_nama_repo():
 def test_openpyxl_tercatat_di_requirements():
     baris = (AKAR / "requirements.txt").read_text(encoding="utf-8").splitlines()
     assert any(b.startswith("openpyxl==") for b in baris)
+
+
+
+def test_buku_kerja_utuh_lolos_pemeriksaan(folder):
+    tabel = ekspor_excel.muat_tabel_semua(folder)
+    assert ekspor_excel.periksa_excel(ekspor_excel.buat_excel(tabel), tabel) == []
+
+
+def test_pemeriksaan_menemukan_lembar_yang_berubah_hilang_atau_asing(folder):
+    tabel = ekspor_excel.muat_tabel_semua(folder)
+    lama = ekspor_excel.buat_excel(tabel)
+    (folder / "sub" / "harga.csv").write_text("kode,nilai\nA,10\n", encoding="utf-8")
+    (folder / "titik.json").unlink()
+    (folder / "baru.csv").write_text("a\n1\n", encoding="utf-8")
+    masalah = ekspor_excel.periksa_excel(lama, ekspor_excel.muat_tabel_semua(folder))
+    assert masalah == [
+        "baru.csv: ada di data/ tetapi tidak tercatat di Daftar isi",
+        "sub/harga.csv: 3 baris di Excel, 1 di data/",
+        "titik.json: tercatat di Daftar isi tetapi tidak ada di data/",
+    ]
+
+
+def test_pemeriksaan_berkas_bukan_excel_atau_tanpa_daftar_isi(folder):
+    tabel = ekspor_excel.muat_tabel_semua(folder)
+    assert ekspor_excel.periksa_excel(b"bukan excel", tabel) == ["bukan berkas Excel yang valid"]
+    keluaran = io.BytesIO()
+    tabel["harga.csv"].to_excel(keluaran, sheet_name="harga", index=False)
+    assert ekspor_excel.periksa_excel(keluaran.getvalue(), tabel) == ["lembar Daftar isi tidak ada"]
+
+
+def test_cli_tulis_lalu_cek(tmp_path, capsys):
+    tujuan = tmp_path / "tabel.xlsx"
+    assert ekspor_excel.main(["--keluar", str(tujuan)]) == 0
+    assert tujuan.read_bytes() == ekspor_excel.buat_excel(ekspor_excel.muat_tabel_semua())
+    assert str(tujuan) in capsys.readouterr().out
+    assert ekspor_excel.main(["--cek", str(tujuan)]) == 0
+    assert "✅" in capsys.readouterr().out
+
+
+def test_cli_cek_berkas_tidak_cocok_keluar_satu(tmp_path, folder, capsys):
+    lain = tmp_path / "lain.xlsx"
+    lain.write_bytes(ekspor_excel.buat_excel(ekspor_excel.muat_tabel_semua(folder)))
+    assert ekspor_excel.main(["--cek", str(lain)]) == 1
+    keluaran = capsys.readouterr().out
+    assert "❌" in keluaran and "tercatat di Daftar isi tetapi tidak ada di data/" in keluaran
+
+
+def test_berkas_hasil_cli_diabaikan_git():
+    aturan = (AKAR / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "*-semua-tabel.xlsx" in aturan
