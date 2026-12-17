@@ -145,3 +145,71 @@ def teks_ringkasan(daftar: list[dict]) -> str:
     if terpotong:
         teks += f" {terpotong} lembar terpotong karena melebihi batas baris Excel."
     return teks
+
+
+# ---------------------------------------------------------------------------- pembuat buku kerja
+
+
+def lebar_kolom(seri: pd.Series, judul: str, contoh: int = CONTOH_LEBAR) -> float:
+    """Lebar kolom (satuan karakter Excel) dari judul dan ``contoh`` sel pertama, dibatasi LEBAR_MIN..LEBAR_MAKS."""
+    panjang = [len(str(judul))] + [len(str(v)) for v in seri.head(contoh).tolist()]
+    return float(min(LEBAR_MAKS, max(LEBAR_MIN, max(panjang) + 2)))
+
+
+def _rapikan_lembar(ws, df: pd.DataFrame) -> None:
+    from openpyxl.utils import get_column_letter  # impor di sini supaya tahap awal modul tidak butuh openpyxl
+
+    ws.freeze_panes = "A2"
+    for i, nama in enumerate(df.columns, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = lebar_kolom(df[nama], nama)
+
+
+def buat_excel(tabel: dict[str, pd.DataFrame]) -> bytes:
+    """Buku kerja ``.xlsx``: lembar ``Daftar isi`` (dengan tautan ke tiap lembar) lalu satu lembar per berkas.
+
+    Properti dokumen dibuat tetap, jadi tabel yang sama selalu menghasilkan byte yang sama persis.
+    """
+    from openpyxl.worksheet.hyperlink import Hyperlink
+
+    peta = peta_lembar(list(tabel))
+    daftar = tabel_daftar(daftar_isi(tabel))
+    keluaran = io.BytesIO()
+    with pd.ExcelWriter(keluaran, engine="openpyxl") as penulis:
+        daftar.to_excel(penulis, sheet_name=LEMBAR_DAFTAR, index=False)
+        ws = penulis.sheets[LEMBAR_DAFTAR]
+        _rapikan_lembar(ws, daftar)
+        for baris, lembar in enumerate(daftar["lembar"], start=2):
+            sel = ws.cell(row=baris, column=1)
+            sel.hyperlink = Hyperlink(ref=sel.coordinate, location=f"'{lembar}'!A1")
+            sel.style = "Hyperlink"
+        for berkas, df in tabel.items():
+            aman, _ = siapkan(df)
+            aman.to_excel(penulis, sheet_name=peta[berkas], index=False)
+            _rapikan_lembar(penulis.sheets[peta[berkas]], aman)
+        buku = penulis.book
+        buku.properties.created = WAKTU_TETAP
+        buku.properties.modified = WAKTU_TETAP
+        buku.properties.creator = NAMA_REPO
+        buku.properties.lastModifiedBy = NAMA_REPO
+    return tetapkan_waktu_zip(keluaran.getvalue())
+
+
+def tetapkan_waktu_zip(data: bytes) -> bytes:
+    """Salin arsip ZIP (sebuah .xlsx adalah ZIP) dengan waktu entri yang tetap, supaya hasilnya deterministik."""
+    keluaran = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as lama, zipfile.ZipFile(keluaran, "w", zipfile.ZIP_DEFLATED) as baru:
+        for info in lama.infolist():
+            isi = lama.read(info.filename)
+            if info.filename == "docProps/core.xml":
+                # openpyxl selalu menulis waktu "modified" saat menyimpan; samakan dengan WAKTU_TETAP.
+                isi = _POLA_WAKTU_DOKUMEN.sub(rb"\g<1>" + WAKTU_TETAP.strftime("%Y-%m-%dT%H:%M:%SZ").encode(), isi)
+            salinan = zipfile.ZipInfo(info.filename, date_time=WAKTU_TETAP.timetuple()[:6])
+            salinan.compress_type = zipfile.ZIP_DEFLATED
+            salinan.external_attr = info.external_attr
+            baru.writestr(salinan, isi)
+    return keluaran.getvalue()
+
+
+def nama_berkas_excel() -> str:
+    """Nama berkas unduhan, misalnya ``cut-the-cable-semua-tabel.xlsx``."""
+    return f"{NAMA_REPO}-semua-tabel.xlsx"
