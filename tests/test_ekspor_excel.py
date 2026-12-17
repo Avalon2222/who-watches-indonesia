@@ -212,3 +212,12 @@ def test_cli_cek_berkas_tidak_cocok_keluar_satu(tmp_path, folder, capsys):
 def test_berkas_hasil_cli_diabaikan_git():
     aturan = (AKAR / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "*-semua-tabel.xlsx" in aturan
+
+
+
+def test_readme_menjelaskan_ekspor_excel():
+    readme = (AKAR / "README.md").read_text(encoding="utf-8")
+    assert f"## {ekspor_excel.JUDUL}" in readme
+    assert "Daftar isi" in readme
+    assert "python -m src.ekspor_excel --cek" in readme
+    assert readme.index(f"## {ekspor_excel.JUDUL}") < readme.index("## 📦 Paket data lengkap")
