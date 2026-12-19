@@ -8,11 +8,17 @@ kolom "lainnya" supaya tabelnya tetap terbaca dan totalnya tetap utuh; tepi tabe
 fungsi murni (tanpa Streamlit) supaya mudah dites; ``app.py`` cukup memanggil :func:`muat_berkas_silang` sekali
 (di-cache) lalu :func:`hitung` setiap kali pilihannya berubah.
 
+Dari terminal::
 
+    python -m src.tabel_silang                                   # berkas contoh dengan pasangan kolom contoh
+    python -m src.tabel_silang data/berkas.csv negara tahun      # jumlah baris per negara per tahun
+    python -m src.tabel_silang data/berkas.csv negara tahun total korban
+    python -m src.tabel_silang data/berkas.csv negara tahun --persen baris
 """
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,6 +51,9 @@ MAKS_UNIK_ANGKA = 40
 #: Akhiran nama sumbu turunan dari kolom tanggal: ``tanggal (tahun)``.
 SUFIKS_TAHUN = " (tahun)"
 MIN_ANGKA = 0.8
+ANGKA, PERSEN_TOTAL, PERSEN_BARIS, PERSEN_KOLOM = "angka", "persen dari total", "persen per baris", "persen per kolom"
+TAMPILAN = (ANGKA, PERSEN_TOTAL, PERSEN_BARIS, PERSEN_KOLOM)
+MAKS_CETAK = 8
 
 
 @dataclass(frozen=True)
@@ -251,3 +260,154 @@ def muat_berkas_silang(folder: Path = FOLDER_DATA) -> dict[str, pd.DataFrame]:
         if tabel is not None and len(kolom_silang(tabel)) >= 2:
             hasil[path.relative_to(folder).as_posix()] = tabel
     return hasil
+
+
+def tampilan_tersedia(s: Silang) -> tuple[str, ...]:
+    """Semua tampilan untuk jumlah baris dan total; rata-rata hanya bisa ditampilkan sebagai angka."""
+    return TAMPILAN if s.ukuran in (BARIS, TOTAL) else (ANGKA,)
+
+
+def persen(s: Silang, dasar: str = PERSEN_TOTAL) -> pd.DataFrame:
+    """Tabel dalam persen (0-100): dari total keseluruhan, per baris (tiap baris berjumlah 100), atau per kolom.
+    Tepi ikut dihitung dengan dasar yang sama; pembagi nol menghasilkan NaN. ``ValueError`` untuk rata-rata atau
+    dasar yang tidak dikenal."""
+    if s.ukuran == RATA:
+        raise ValueError("rata-rata tidak bisa dinyatakan sebagai persen")
+    tepi = TEPI[s.ukuran]
+    if dasar == PERSEN_TOTAL:
+        pembagi = s.tabel.loc[tepi, tepi]
+        hasil = s.tabel / pembagi if pembagi > 0 else s.tabel * float("nan")
+    elif dasar == PERSEN_BARIS:
+        hasil = s.tabel.div(s.tabel[tepi].where(s.tabel[tepi] > 0), axis=0)
+    elif dasar == PERSEN_KOLOM:
+        hasil = s.tabel.div(s.tabel.loc[tepi].where(s.tabel.loc[tepi] > 0), axis=1)
+    else:
+        raise ValueError(f"dasar persen harus salah satu dari {TAMPILAN[1:]}, bukan {dasar!r}")
+    return hasil * 100
+
+
+def tampilan(s: Silang, mode: str = ANGKA) -> pd.DataFrame:
+    """Tabel angka apa adanya atau salah satu tabel :func:`persen`."""
+    if mode == ANGKA:
+        return s.tabel
+    if mode not in TAMPILAN:
+        raise ValueError(f"tampilan harus salah satu dari {TAMPILAN}, bukan {mode!r}")
+    return persen(s, mode)
+
+
+def format_persen(nilai: float | None) -> str:
+    """``12,5 %`` · ``0,0 %`` · ``–`` kalau tidak terhitung."""
+    if nilai is None or nilai != nilai:
+        return "–"
+    return f"{nilai:.1f} %".replace(".", ",")
+
+
+def tabel_teks(s: Silang, mode: str = ANGKA) -> pd.DataFrame:
+    """Tabel siap tampil: kolom pertama berisi label baris (nama kolomnya nama sumbu baris), sel lain berupa teks
+    berformat gaya Indonesia (angka atau persen)."""
+    isi = tampilan(s, mode)
+    format_sel = format_angka if mode == ANGKA else format_persen
+    hasil = isi.map(format_sel)
+    hasil.insert(0, s.baris, [str(i) for i in isi.index])
+    hasil.columns = [str(c) for c in hasil.columns]
+    return hasil.reset_index(drop=True)
+
+
+def sel_terbesar(s: Silang) -> tuple[str, str, float] | None:
+    """``(baris, kolom, nilai)`` sel terbesar di luar tepi dan di luar :data:`LAINNYA`; ``None`` kalau tabelnya kosong
+    atau semua selnya kosong. Nilai sama dimenangkan oleh urutan tabel (baris lalu kolom)."""
+    inti = tanpa_tepi(s).drop(index=LAINNYA, columns=LAINNYA, errors="ignore")
+    terbaik = None
+    for b in inti.index:
+        for k in inti.columns:
+            v = inti.loc[b, k]
+            if v == v and (terbaik is None or v > terbaik[2]):
+                terbaik = (str(b), str(k), float(v))
+    return terbaik
+
+
+def teks_ringkasan(s: Silang) -> str:
+    """Satu kalimat: ``Jumlah baris per negara × tahun dari 4.567 baris: 12 dari 40 negara (28 dilipat ke lainnya) ×
+    6 tahun; sel terbesar Ukraina × 2024 = 1.234; 3 baris tanpa negara atau tahun diabaikan.``"""
+    teks = f"{label_ukuran(s.ukuran, s.angka)} per {s.baris} × {s.kolom} dari {format_angka(s.jumlah_data)} baris"
+    if s.jumlah_data == 0:
+        return teks + ": tidak ada baris yang bisa dihitung."
+    bagian = []
+    for n, dilipat, nama in ((s.n_baris, s.dilipat_baris, s.baris), (s.n_kolom, s.dilipat_kolom, s.kolom)):
+        if dilipat:
+            bagian.append(f"{format_angka(n - dilipat)} dari {format_angka(n)} {nama} ({format_angka(dilipat)} dilipat ke {LAINNYA})")
+        else:
+            bagian.append(f"{format_angka(n)} {nama}")
+    teks += ": " + " × ".join(bagian)
+    terbesar = sel_terbesar(s)
+    if terbesar is not None:
+        teks += f"; sel terbesar {terbesar[0]} × {terbesar[1]} = {format_angka(terbesar[2])}"
+    if s.kosong:
+        teks += f"; {format_angka(s.kosong)} baris tanpa {s.baris} atau {s.kolom} diabaikan"
+    return teks + "."
+
+
+def silang_berkas(berkas: str = BERKAS_CONTOH, baris: str | None = None, kolom: str | None = None,
+                  ukuran: str | None = None, angka: str | None = None, maks: int = MAKS_KATEGORI,
+                  folder: Path = FOLDER_DATA) -> Silang:
+    """Jalan pintas untuk terminal dan tes: pilih berkas lalu isi yang kosong dengan :func:`bawaan`."""
+    tabel = muat_tabel(Path(folder) / berkas)
+    if tabel is None:
+        raise FileNotFoundError(f"berkas {berkas!r} tidak bisa dibaca sebagai tabel")
+    b_awal, k_awal, u_awal, a_awal = bawaan(tabel)
+    baris = baris or b_awal
+    kolom = kolom or (k_awal if k_awal != baris else b_awal)
+    sumbu = kolom_silang(tabel)
+    for nama in (baris, kolom):
+        if nama not in sumbu:
+            raise ValueError(f"kolom {nama!r} bukan sumbu kategori; yang ada: {sumbu}")
+    ukuran = ukuran or (u_awal if angka is None else TOTAL)
+    if ukuran != BARIS:
+        angka = angka or a_awal or next(iter(kolom_angka(tabel)), None)
+        if angka not in kolom_angka(tabel):
+            raise ValueError(f"kolom {angka!r} bukan kolom angka; yang ada: {kolom_angka(tabel)}")
+    else:
+        angka = None
+    return hitung(tabel, baris, kolom, ukuran, angka, maks)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m src.tabel_silang [berkas [baris kolom [ukuran [angka]]]] [--persen total|baris|kolom]``; tanpa
+    argumen memakai :data:`BERKAS_CONTOH` dan :data:`CONTOH`."""
+    arg = sys.argv[1:] if argv is None else list(argv)
+    mode = ANGKA
+    if "--persen" in arg:
+        i = arg.index("--persen")
+        dasar = arg[i + 1] if i + 1 < len(arg) else "total"
+        pilihan = {"total": PERSEN_TOTAL, "baris": PERSEN_BARIS, "kolom": PERSEN_KOLOM}
+        if dasar not in pilihan:
+            print(f"Gagal: --persen harus total, baris, atau kolom, bukan {dasar!r}", file=sys.stderr)
+            return 1
+        mode = pilihan[dasar]
+        arg = arg[:i] + arg[i + 2:]
+    berkas = arg[0] if arg else BERKAS_CONTOH
+    if berkas.startswith("data/"):
+        berkas = berkas[5:]
+    baris, kolom = (arg[1], arg[2]) if len(arg) >= 3 else (CONTOH if not arg else (None, None))
+    ukuran = arg[3] if len(arg) >= 4 else None
+    angka = arg[4] if len(arg) >= 5 else None
+    try:
+        hasil = silang_berkas(berkas, baris, kolom, ukuran, angka)
+        teks = tabel_teks(hasil, mode)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Gagal: {e}", file=sys.stderr)
+        return 1
+    print(f"{JUDUL} {berkas}")
+    print(teks_ringkasan(hasil))
+    lebih = teks.shape[1] - MAKS_CETAK - 2
+    if lebih > 0:
+        # kolom label, MAKS_CETAK kolom pertama, dan kolom tepi selalu ikut dicetak
+        teks = pd.concat([teks.iloc[:, : MAKS_CETAK + 1], teks.iloc[:, -1:]], axis=1)
+    print(teks.to_string(index=False))
+    if lebih > 0:
+        print(f"  ... {lebih} kolom lagi tidak dicetak")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())
