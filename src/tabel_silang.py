@@ -18,13 +18,16 @@ Dari terminal::
 
 from __future__ import annotations
 
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
+import plotly.graph_objects as go
 
 from src.cuplikan import FOLDER_DATA, daftar_berkas
+from src.cuplikan import ekstensi
 from src.dua_periode import format_angka, ke_waktu, kolom_angka, kolom_waktu, muat_tabel
 from src.klasemen import BARIS, RATA, TOTAL, _NAMA_BUKAN_KATEGORI, _NAMA_DIJUMLAH, angka_bawaan, kolom_kategori
 from src.penyaring import ke_angka, teks_seri
@@ -407,6 +410,52 @@ def main(argv: list[str] | None = None) -> int:
     if lebih > 0:
         print(f"  ... {lebih} kolom lagi tidak dicetak")
     return 0
+
+
+def grafik(s: Silang, template: str | None = None) -> go.Figure:
+    """Peta panas sel di luar tepi (termasuk :data:`LAINNYA`), nilai berformat sebagai label; baris pertama tabel di
+    paling atas."""
+    inti = tanpa_tepi(s)
+    y = [str(i) for i in inti.index][::-1]
+    x = [str(c) for c in inti.columns]
+    z = inti.to_numpy(dtype=float)[::-1]
+    teks = [[format_angka(v) for v in baris] for baris in z]
+    fig = go.Figure(go.Heatmap(
+        z=z, x=x, y=y, text=teks, texttemplate="%{text}", colorscale="Blues", showscale=False,
+        hovertemplate=f"{s.baris}: %{{y}}<br>{s.kolom}: %{{x}}<br>{label_ukuran(s.ukuran, s.angka)}: %{{text}}<extra></extra>",
+    ))
+    fig.update_layout(
+        title=f"{label_ukuran(s.ukuran, s.angka)} per {s.baris} × {s.kolom}", xaxis_title=s.kolom, yaxis_title=s.baris,
+        height=max(260, 110 + 30 * len(y)), margin={"l": 10, "r": 10, "t": 48, "b": 36},
+    )
+    fig.update_xaxes(type="category", side="top")
+    fig.update_yaxes(type="category")
+    if template:
+        fig.update_layout(template=template)
+    return fig
+
+
+def csv_silang(s: Silang, mode: str = ANGKA) -> str:
+    """Tabel (angka atau persen, dengan tepi) sebagai CSV; kolom pertama label baris."""
+    isi = tampilan(s, mode).copy()
+    isi.index.name = s.baris
+    isi.columns = [str(c) for c in isi.columns]
+    return isi.to_csv(index=True)
+
+
+def nama_berkas_csv(berkas: str, s: Silang, mode: str = ANGKA) -> str:
+    """``silang_korban_negara_tahun_x_jenis.csv`` · ``silang_korban_negara_tahun_x_jenis_persen_baris.csv`` (huruf dan
+    angka saja)."""
+    nama = Path(berkas).name
+    nama = nama[: -len(ekstensi(nama))] if ekstensi(nama) else nama
+
+    def bersih(t: str) -> str:
+        return re.sub(r"[^0-9A-Za-z]+", "_", t).strip("_")
+
+    hasil = f"silang_{bersih(nama) or 'tabel'}_{bersih(s.baris)}_x_{bersih(s.kolom)}"
+    if mode != ANGKA:
+        hasil += "_" + {PERSEN_TOTAL: "persen_total", PERSEN_BARIS: "persen_baris", PERSEN_KOLOM: "persen_kolom"}[mode]
+    return hasil + ".csv"
 
 
 if __name__ == "__main__":  # pragma: no cover

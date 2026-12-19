@@ -243,6 +243,7 @@ def test_tabel_silang_bawaan_lalu_pasangan_contoh(app):
     teks = tabel_silang.tabel_teks(hasil)
     assert list(blok.dataframe[0].value.columns) == list(teks.columns)
     assert list(blok.dataframe[0].value[baris]) == list(teks[baris])
+    assert blok.download_button[-1].label == "⬇️ Unduh tabel silang (.csv)"
     app.selectbox(key="silang_baris").select(tabel_silang.CONTOH[0]).run()
     app.selectbox(key="silang_kolom").select(tabel_silang.CONTOH[1]).run()
     app.radio(key="silang_tampilan").set_value(tabel_silang.tampilan_tersedia(hasil)[-1]).run()

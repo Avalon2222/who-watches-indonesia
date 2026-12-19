@@ -1,4 +1,5 @@
 """Tes modul tabel silang: sumbu kategori, perhitungan sel dan tepi, pelipatan, persen, ringkasan, dan ekspornya."""
+import io
 
 import pandas as pd
 import pytest
@@ -211,3 +212,28 @@ def test_main_mencetak_tabel_contoh_dan_menolak_masukan_salah(capsys):
     assert capsys.readouterr().err.startswith("Gagal:")
     assert ts.main(["--persen", "miring"]) == 1
     assert ts.main([ts.BERKAS_CONTOH, ts.CONTOH[0], ts.CONTOH[0]]) == 1
+
+
+def test_grafik_peta_panas_tanpa_tepi(kejadian):
+    s = ts.hitung(kejadian, "negara", "jenis")
+    fig = ts.grafik(s, template="plotly_dark")
+    assert fig.data[0].type == "heatmap"
+    assert len(fig.data[0].z) == 4 and len(fig.data[0].z[0]) == 2, "tepi tidak digambar"
+    assert list(fig.data[0].x) == ["perang", "kudeta"]
+    assert list(fig.data[0].y) == ["Yaman", "Myanmar", "Sudan", "Ukraina"], "baris pertama tabel di paling atas"
+    assert fig.data[0].text[-1][0] == "2"
+    assert fig.layout.title.text == "Jumlah baris per negara × jenis"
+    assert fig.layout.template.layout.paper_bgcolor == "rgb(17,17,17)"
+
+
+def test_csv_silang_bisa_dibaca_balik_dan_namanya_rapi(kejadian):
+    s = ts.hitung(kejadian, "negara", "tahun", ts.TOTAL, "korban")
+    balik = pd.read_csv(io.StringIO(ts.csv_silang(s)), index_col=0)
+    assert balik.index.name == "negara" and list(balik.columns) == ["2024", "2025", "Jumlah"]
+    assert balik.loc["Jumlah"].tolist() == [150, 510, 660]
+    persen = pd.read_csv(io.StringIO(ts.csv_silang(s, ts.PERSEN_KOLOM)), index_col=0)
+    assert persen.loc["Jumlah"].tolist() == [100, 100, 100]
+    assert ts.nama_berkas_csv("korban_negara_tahun.csv", s) == "silang_korban_negara_tahun_negara_x_tahun.csv"
+    assert ts.nama_berkas_csv("korban.csv", s, ts.PERSEN_BARIS) == "silang_korban_negara_x_tahun_persen_baris.csv"
+    turunan = ts.hitung(kejadian, "jenis", "tanggal (tahun)")
+    assert ts.nama_berkas_csv("a b.csv.gz", turunan, ts.PERSEN_TOTAL) == "silang_a_b_jenis_x_tanggal_tahun_persen_total.csv"
