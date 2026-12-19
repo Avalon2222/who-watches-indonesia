@@ -26,7 +26,7 @@ import streamlit as st
 from src import (
     aksesibel, cuplikan, dua_periode, ekspor_excel, glosarium, kamus_data, kesegaran, klasemen, klasifikasi,
     laporan, muat_data, mulai_cepat, orbit, paket_data, panduan, pencarian, penyaring, ringkasan, sitasi,
-    tautan, wilayah,
+    tabel_silang, tautan, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
@@ -96,6 +96,11 @@ def muat_tabel_klasemen():
 def muat_tabel_penyaring():
     """Berkas data yang punya kolom yang bisa disaring, dimuat sekali untuk 🎛️ Saring tabel per kolom."""
     return penyaring.muat_berkas_tabel()
+
+@st.cache_data(show_spinner="Memuat berkas data untuk tabel silang…")
+def muat_tabel_silang():
+    """Berkas data yang punya minimal dua sumbu kategori, dimuat sekali untuk 🧮 Tabel silang."""
+    return tabel_silang.muat_berkas_silang()
 
 
 @st.cache_data(show_spinner="Menyiapkan paket data…")
@@ -727,6 +732,41 @@ with tab_cara:
             st.dataframe(pd.DataFrame(kamus_data.tabel_kolom(berkas_kamus)), hide_index=True, width="stretch")
             st.download_button("⬇️ Unduh kamus data (.md)", kamus_data.teks_markdown(kamus),
                                kamus_data.NAMA_BERKAS, "text/markdown", key="unduh_kamus")
+    # APA: tabel silang dua kolom kategori. MENGAPA: "berapa per X per Y?" butuh dua sumbu sekaligus, dan di spreadsheet
+    # ini berarti pivot table manual yang mudah salah; di sini jumlah di tepi selalu utuh walau kategorinya dilipat.
+    with st.expander(tabel_silang.JUDUL):
+        st.caption(tabel_silang.PENGANTAR)
+        ts_tabel = muat_tabel_silang()
+        if not ts_tabel:
+            st.info(tabel_silang.TANPA_DATA)
+        else:
+            ts_nama = list(ts_tabel)
+            ts_berkas = st.selectbox(
+                "Berkas data", ts_nama, key="silang_berkas",
+                index=ts_nama.index(tabel_silang.BERKAS_CONTOH) if tabel_silang.BERKAS_CONTOH in ts_nama else 0,
+            )
+            ts_df = ts_tabel[ts_berkas]
+            ts_baris_awal, ts_kolom_awal, ts_ukuran_awal, ts_angka_awal = tabel_silang.bawaan(ts_df)
+            ts_sumbu = tabel_silang.kolom_silang(ts_df)
+            ts_kiri, ts_kanan = st.columns(2)
+            ts_baris = ts_kiri.selectbox("Baris", ts_sumbu, key="silang_baris", index=ts_sumbu.index(ts_baris_awal))
+            ts_opsi_kolom = [s for s in ts_sumbu if s != ts_baris]
+            ts_kolom = ts_kanan.selectbox("Kolom", ts_opsi_kolom, key="silang_kolom",
+                                          index=ts_opsi_kolom.index(ts_kolom_awal) if ts_kolom_awal in ts_opsi_kolom else 0)
+            ts_opsi_ukuran = tabel_silang.ukuran_tersedia(ts_df)
+            ts_ukuran = ts_kiri.selectbox("Isi sel", ts_opsi_ukuran, key="silang_ukuran",
+                                          index=ts_opsi_ukuran.index(ts_ukuran_awal))
+            ts_angka = None
+            if ts_ukuran != tabel_silang.BARIS:
+                ts_opsi_angka = tabel_silang.kolom_angka(ts_df)
+                ts_angka = ts_kanan.selectbox("Kolom angka", ts_opsi_angka, key="silang_angka",
+                                              index=ts_opsi_angka.index(ts_angka_awal) if ts_angka_awal in ts_opsi_angka else 0)
+            ts_maks = st.radio("Kategori per sumbu", tabel_silang.PILIHAN_MAKS, horizontal=True, key="silang_maks",
+                               index=tabel_silang.PILIHAN_MAKS.index(tabel_silang.MAKS_KATEGORI))
+            ts_hasil = tabel_silang.hitung(ts_df, ts_baris, ts_kolom, ts_ukuran, ts_angka, ts_maks)
+            st.caption(tabel_silang.teks_ringkasan(ts_hasil))
+            ts_mode = st.radio("Tampilan", tabel_silang.tampilan_tersedia(ts_hasil), horizontal=True, key="silang_tampilan")
+            st.dataframe(tabel_silang.tabel_teks(ts_hasil, ts_mode), hide_index=True, width="stretch")
     # APA: saring baris satu berkas data dengan syarat per kolom. MENGAPA: "tunjukkan hanya baris yang ..." adalah langkah
     # pertama sebelum menghitung apa pun, dan hasilnya harus bisa dibawa pulang sebagai CSV, bukan hanya dilihat di layar.
     with st.expander(penyaring.JUDUL):

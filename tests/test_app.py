@@ -218,3 +218,38 @@ def test_ekspor_excel_semua_tabel_bisa_diunduh(app):
     assert [c.value for c in blok.caption] == [ekspor_excel.PENGANTAR, ekspor_excel.teks_ringkasan(daftar)]
     assert list(blok.dataframe[0].value["berkas"]) == [d["berkas"] for d in daftar]
     assert [b.label for b in blok.download_button] == ["⬇️ Unduh semua tabel (.xlsx)"]
+
+
+def test_tabel_silang_bawaan_lalu_pasangan_contoh(app):
+    from src import tabel_silang
+    blok = next(e for e in app.expander if e.label == tabel_silang.JUDUL)
+    assert blok.caption[0].value == tabel_silang.PENGANTAR
+    tabel = tabel_silang.muat_berkas_silang()
+    assert app.selectbox(key="silang_berkas").options == list(tabel)
+    assert app.selectbox(key="silang_berkas").value == tabel_silang.BERKAS_CONTOH
+    df = tabel[tabel_silang.BERKAS_CONTOH]
+    baris, kolom, ukuran, angka = tabel_silang.bawaan(df)
+    assert app.selectbox(key="silang_baris").options == tabel_silang.kolom_silang(df)
+    assert app.selectbox(key="silang_baris").value == baris
+    assert app.selectbox(key="silang_kolom").value == kolom
+    assert baris not in app.selectbox(key="silang_kolom").options
+    assert app.selectbox(key="silang_ukuran").value == ukuran
+    if angka is not None:
+        assert app.selectbox(key="silang_angka").value == angka
+    assert app.radio(key="silang_maks").value == tabel_silang.MAKS_KATEGORI
+    assert app.radio(key="silang_tampilan").value == tabel_silang.ANGKA
+    hasil = tabel_silang.hitung(df, baris, kolom, ukuran, angka)
+    assert blok.caption[1].value == tabel_silang.teks_ringkasan(hasil)
+    teks = tabel_silang.tabel_teks(hasil)
+    assert list(blok.dataframe[0].value.columns) == list(teks.columns)
+    assert list(blok.dataframe[0].value[baris]) == list(teks[baris])
+    app.selectbox(key="silang_baris").select(tabel_silang.CONTOH[0]).run()
+    app.selectbox(key="silang_kolom").select(tabel_silang.CONTOH[1]).run()
+    app.radio(key="silang_tampilan").set_value(tabel_silang.tampilan_tersedia(hasil)[-1]).run()
+    blok = next(e for e in app.expander if e.label == tabel_silang.JUDUL)
+    hasil = tabel_silang.hitung(df, *tabel_silang.CONTOH, ukuran, angka)
+    assert blok.caption[1].value == tabel_silang.teks_ringkasan(hasil), "pasangan kolom bisa diganti"
+    mode = tabel_silang.tampilan_tersedia(hasil)[-1]
+    teks = tabel_silang.tabel_teks(hasil, mode)
+    assert list(blok.dataframe[0].value[tabel_silang.CONTOH[0]]) == list(teks[tabel_silang.CONTOH[0]])
+    assert list(blok.dataframe[0].value.iloc[-1]) == list(teks.iloc[-1]), "tampilan persen ikut berganti"
