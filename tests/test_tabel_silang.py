@@ -121,3 +121,93 @@ def test_berkas_contoh_dan_pasangan_contoh_dari_data_asli():
     assert s.tabel.loc["Jumlah", "Jumlah"] == pytest.approx(inti.to_numpy().sum()) == s.jumlah_data
     awal = ts.hitung(df, baris, kolom, ukuran, angka)
     assert awal.jumlah_data + awal.kosong == len(df)
+
+
+def test_persen_dari_total_per_baris_dan_per_kolom(kejadian):
+    s = ts.hitung(kejadian, "negara", "jenis")
+    total = ts.persen(s, ts.PERSEN_TOTAL)
+    assert total.loc["Ukraina", "perang"] == pytest.approx(2 / 7 * 100)
+    assert total.loc["Jumlah", "Jumlah"] == 100
+    baris = ts.persen(s, ts.PERSEN_BARIS)
+    assert baris.loc["Ukraina"].tolist() == pytest.approx([200 / 3, 100 / 3, 100])
+    assert baris.loc["Myanmar"].tolist() == [0, 100, 100]
+    kolom = ts.persen(s, ts.PERSEN_KOLOM)
+    assert kolom.loc["Jumlah"].tolist() == [100, 100, 100]
+    assert kolom.loc["Ukraina", "perang"] == 50
+    assert ts.tampilan(s, ts.ANGKA) is s.tabel
+    assert ts.tampilan_tersedia(s) == ts.TAMPILAN
+    rata = ts.hitung(kejadian, "negara", "jenis", ts.RATA, "korban")
+    assert ts.tampilan_tersedia(rata) == (ts.ANGKA,)
+    with pytest.raises(ValueError):
+        ts.persen(rata)
+    with pytest.raises(ValueError):
+        ts.persen(s, "persen miring")
+    with pytest.raises(ValueError):
+        ts.tampilan(s, "miring")
+
+
+def test_tabel_teks_berformat_indonesia(kejadian):
+    s = ts.hitung(kejadian, "negara", "tahun", ts.TOTAL, "korban")
+    teks = ts.tabel_teks(s)
+    assert list(teks.columns) == ["negara", "2024", "2025", "Jumlah"]
+    assert teks.iloc[0].tolist() == ["Sudan", "50", "300", "350"]
+    assert teks.iloc[-1].tolist() == ["Jumlah", "150", "510", "660"]
+    persen = ts.tabel_teks(s, ts.PERSEN_BARIS)
+    assert persen.iloc[1].tolist() == ["Ukraina", "33,3 %", "66,7 %", "100,0 %"]
+    rata = ts.tabel_teks(ts.hitung(kejadian, "negara", "tahun", ts.RATA, "korban"))
+    assert rata.iloc[2].tolist() == ["Myanmar", "–", "10", "10"]
+    assert ts.format_persen(None) == "–" and ts.format_persen(12.345) == "12,3 %"
+
+
+def test_sel_terbesar_dan_ringkasan(kejadian):
+    s = ts.hitung(kejadian, "negara", "jenis")
+    assert ts.sel_terbesar(s) == ("Ukraina", "perang", 2.0)
+    assert ts.teks_ringkasan(s) == ("Jumlah baris per negara × jenis dari 7 baris: 4 negara × 2 jenis; sel terbesar "
+                                    "Ukraina × perang = 2; 1 baris tanpa negara atau jenis diabaikan.")
+    lipat = ts.hitung(kejadian, "negara", "jenis", maks=1)
+    assert ts.sel_terbesar(lipat) == ("Ukraina", "perang", 2.0), "lainnya dan tepi tidak ikut"
+    assert ts.teks_ringkasan(lipat) == (
+        "Jumlah baris per negara × jenis dari 7 baris: 1 dari 4 negara (3 dilipat ke lainnya) × 1 dari 2 jenis "
+        "(1 dilipat ke lainnya); sel terbesar Ukraina × perang = 2; 1 baris tanpa negara atau jenis diabaikan.")
+    total = ts.hitung(kejadian, "negara", "tahun", ts.TOTAL, "korban")
+    assert ts.teks_ringkasan(total) == ("Total korban per negara × tahun dari 5 baris: 3 negara × 2 tahun; sel terbesar "
+                                        "Sudan × 2025 = 300; 3 baris tanpa negara atau tahun diabaikan.")
+    kosong = ts.hitung(kejadian[kejadian["negara"].isna()], "negara", "jenis")
+    assert ts.sel_terbesar(kosong) is None
+    assert ts.teks_ringkasan(kosong) == "Jumlah baris per negara × jenis dari 0 baris: tidak ada baris yang bisa dihitung."
+
+
+def test_silang_berkas_mengisi_pilihan_yang_kosong(kejadian, tmp_path):
+    kejadian.to_csv(tmp_path / "kejadian.csv", index=False)
+    s = ts.silang_berkas("kejadian.csv", folder=tmp_path)
+    assert (s.baris, s.kolom, s.ukuran, s.angka) == ("negara", "tahun", ts.TOTAL, "korban")
+    s = ts.silang_berkas("kejadian.csv", "jenis", folder=tmp_path)
+    assert (s.baris, s.kolom) == ("jenis", "tahun")
+    s = ts.silang_berkas("kejadian.csv", "tahun", folder=tmp_path)
+    assert (s.baris, s.kolom) == ("tahun", "negara"), "kolom bawaan sama dengan baris, jadi pakai baris bawaan"
+    s = ts.silang_berkas("kejadian.csv", "jenis", "negara", ts.BARIS, "korban", folder=tmp_path)
+    assert (s.ukuran, s.angka) == (ts.BARIS, None)
+    s = ts.silang_berkas("kejadian.csv", "jenis", "negara", angka="korban", folder=tmp_path)
+    assert s.ukuran == ts.TOTAL
+    with pytest.raises(FileNotFoundError):
+        ts.silang_berkas("tidak_ada.csv", folder=tmp_path)
+    with pytest.raises(ValueError):
+        ts.silang_berkas("kejadian.csv", "negara", "catatan", folder=tmp_path)
+    with pytest.raises(ValueError):
+        ts.silang_berkas("kejadian.csv", "negara", "jenis", ts.RATA, "id", folder=tmp_path)
+
+
+def test_main_mencetak_tabel_contoh_dan_menolak_masukan_salah(capsys):
+    assert ts.main([]) == 0
+    keluar = capsys.readouterr().out
+    assert keluar.startswith(f"{ts.JUDUL} {ts.BERKAS_CONTOH}")
+    assert ts.CONTOH[0] in keluar and "Jumlah" in keluar
+    assert ts.main([f"data/{ts.BERKAS_CONTOH}", *ts.CONTOH, "--persen", "baris"]) == 0
+    baris = capsys.readouterr().out.splitlines()
+    tabel = [b for b in baris[2:] if not b.startswith("  ...")]
+    assert all(b.rstrip().endswith("100,0 %") for b in tabel[1:]), "kolom tepi selalu dicetak"
+    assert ts.main([ts.BERKAS_CONTOH]) == 0, "tanpa pasangan kolom memakai bawaan"
+    assert ts.main(["tidak_ada.csv"]) == 1
+    assert capsys.readouterr().err.startswith("Gagal:")
+    assert ts.main(["--persen", "miring"]) == 1
+    assert ts.main([ts.BERKAS_CONTOH, ts.CONTOH[0], ts.CONTOH[0]]) == 1
