@@ -254,3 +254,30 @@ def test_tabel_silang_bawaan_lalu_pasangan_contoh(app):
     teks = tabel_silang.tabel_teks(hasil, mode)
     assert list(blok.dataframe[0].value[tabel_silang.CONTOH[0]]) == list(teks[tabel_silang.CONTOH[0]])
     assert list(blok.dataframe[0].value.iloc[-1]) == list(teks.iloc[-1]), "tampilan persen ikut berganti"
+
+
+def test_sebaran_bawaan_lalu_ganti_pengali(app):
+    from src import sebaran
+    blok = next(e for e in app.expander if e.label == sebaran.JUDUL)
+    assert blok.caption[0].value == sebaran.PENGANTAR
+    tabel = sebaran.muat_berkas_sebaran()
+    assert app.selectbox(key="sebaran_berkas").options == list(tabel)
+    assert app.selectbox(key="sebaran_berkas").value == sebaran.BERKAS_CONTOH
+    df = tabel[sebaran.BERKAS_CONTOH]
+    assert app.selectbox(key="sebaran_kolom").options == sebaran.kolom_angka(df)
+    assert app.selectbox(key="sebaran_kolom").value == sebaran.kolom_bawaan(df)
+    assert app.radio(key="sebaran_pengali").value == sebaran.PENGALI
+    hasil = sebaran.ringkas(df, sebaran.kolom_bawaan(df))
+    assert blok.caption[1].value == sebaran.teks_ringkasan(hasil)
+    statistik = blok.dataframe[0].value
+    assert list(statistik["nilai"]) == [b["nilai"] for b in sebaran.tabel_statistik(hasil)]
+    app.selectbox(key="sebaran_kolom").select(sebaran.CONTOH).run()
+    app.radio(key="sebaran_pengali").set_value(sebaran.PILIHAN_PENGALI[-1]).run()
+    blok = next(e for e in app.expander if e.label == sebaran.JUDUL)
+    hasil = sebaran.ringkas(df, sebaran.CONTOH, sebaran.PILIHAN_PENGALI[-1])
+    assert blok.caption[1].value == sebaran.teks_ringkasan(hasil), "kolom dan pengali bisa diganti"
+    if hasil.pencilan:
+        assert len(blok.dataframe[1].value) == hasil.pencilan
+        assert blok.download_button[-1].label == "⬇️ Unduh baris pencilan (.csv)"
+    else:
+        assert blok.info[0].value == sebaran.TANPA_PENCILAN
