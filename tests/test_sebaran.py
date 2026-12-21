@@ -105,3 +105,81 @@ def test_contoh_ada_di_berkas_contoh():
     assert sb.CONTOH in kolom_angka(tabel)
     s = sb.ringkas(tabel, sb.CONTOH)
     assert s.jumlah > 0 and s.minimum <= s.q1 <= s.median <= s.q3 <= s.maksimum
+
+
+def test_teks_ringkasan_menyebut_median_pencilan_dan_baris_kosong(kontrak):
+    s = sb.ringkas(kontrak, "nilai")
+    teks = sb.teks_ringkasan(s)
+    assert teks.startswith("9 nilai nilai: median 11, separuh nilai di tengah antara 10 dan 12")
+    assert "2 pencilan (22,2 %) pada 1,5 × IQR: 1 di bawah pagar, 1 di atas pagar" in teks
+    assert teks.endswith("1 baris kosong atau bukan angka tidak dihitung.")
+    tenang = sb.teks_ringkasan(sb.ringkas(kontrak, "nilai", 300))
+    assert "tidak ada pencilan pada 300 × IQR" in tenang
+
+
+def test_teks_ringkasan_hanya_menyebut_sisi_yang_ada():
+    df = pd.DataFrame({"x": [1, 2, 3, 4, 5, 99]})
+    teks = sb.teks_ringkasan(sb.ringkas(df, "x"))
+    assert "1 di atas pagar" in teks and "di bawah pagar" not in teks
+    assert "baris kosong" not in teks
+
+
+def test_teks_ringkasan_memperingatkan_iqr_nol():
+    teks = sb.teks_ringkasan(sb.ringkas(pd.DataFrame({"x": [3, 3, 3, 3, 3, 4]}), "x"))
+    assert "IQR nol" in teks and "1 pencilan" in teks
+
+
+def test_kolom_bawaan_memilih_kolom_yang_dijumlahkan():
+    from src.klasemen import angka_bawaan
+    df = pd.DataFrame({"skor": [1, 2, 3], "nama": ["a", "b", "c"]})
+    assert sb.kolom_bawaan(df) == "skor", "tanpa kolom yang biasa dijumlahkan, ambil kolom angka pertama"
+    contoh = sb.muat_berkas_sebaran()[sb.BERKAS_CONTOH]
+    if angka_bawaan(contoh):
+        assert sb.kolom_bawaan(contoh) == angka_bawaan(contoh)
+    assert sb.kolom_bawaan(df[["nama"]]) is None
+
+
+def test_muat_berkas_sebaran_hanya_berkas_dengan_kolom_angka(tmp_path):
+    pd.DataFrame({"nama": ["a", "b"], "nilai": [1, 2]}).to_csv(tmp_path / "angka.csv", index=False)
+    pd.DataFrame({"nama": ["a", "b"], "kota": ["x", "y"]}).to_csv(tmp_path / "teks.csv", index=False)
+    (tmp_path / "sub").mkdir()
+    pd.DataFrame({"nilai": [3, 4]}).to_csv(tmp_path / "sub" / "lagi.csv", index=False)
+    hasil = sb.muat_berkas_sebaran(tmp_path)
+    assert sorted(hasil) == ["angka.csv", "sub/lagi.csv"]
+    assert list(hasil["angka.csv"]["nilai"]) == [1, 2]
+
+
+def test_berkas_contoh_ikut_dimuat():
+    assert sb.BERKAS_CONTOH in sb.muat_berkas_sebaran()
+
+
+def test_sebaran_berkas_bawaan_dan_kolom_salah(tmp_path):
+    pd.DataFrame({"nama": list("abcde"), "nilai": [1, 2, 3, 4, 50]}).to_csv(tmp_path / "x.csv", index=False)
+    tabel, s = sb.sebaran_berkas("x.csv", folder=tmp_path)
+    assert (len(tabel), s.kolom, s.di_atas) == (5, "nilai", 1)
+    assert sb.sebaran_berkas("x.csv", "nilai", 100, folder=tmp_path)[1].pencilan == 0
+    with pytest.raises(ValueError, match="bukan kolom angka"):
+        sb.sebaran_berkas("x.csv", "nama", folder=tmp_path)
+    with pytest.raises(FileNotFoundError):
+        sb.sebaran_berkas("tidak_ada.csv", folder=tmp_path)
+
+
+def test_cli_tanpa_argumen_memakai_contoh(capsys):
+    assert sb.main([]) == 0
+    keluar = capsys.readouterr().out
+    assert keluar.startswith(f"{sb.JUDUL} {sb.BERKAS_CONTOH} · {sb.CONTOH}")
+    assert "kuartil 1 (Q1)" in keluar
+
+
+def test_cli_berkas_kolom_dan_pengali(capsys):
+    assert sb.main([f"data/{sb.BERKAS_CONTOH}", sb.CONTOH, "--pengali", "3"]) == 0
+    assert "3 × IQR" in capsys.readouterr().out
+    assert sb.main([sb.BERKAS_CONTOH, sb.CONTOH, "--pengali", "1,5"]) == 0
+    assert "1,5 × IQR" in capsys.readouterr().out
+
+
+def test_cli_gagal_dengan_pesan_jelas(capsys):
+    assert sb.main(["tidak_ada.csv"]) == 1
+    assert "Gagal" in capsys.readouterr().err
+    assert sb.main([sb.BERKAS_CONTOH, sb.CONTOH, "--pengali", "banyak"]) == 1
+    assert "--pengali harus angka" in capsys.readouterr().err
