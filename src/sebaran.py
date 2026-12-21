@@ -233,16 +233,20 @@ def grafik(df: pd.DataFrame, s: Sebaran, template: str | None = None) -> go.Figu
         x=isi, nbinsx=min(40, max(5, int(math.sqrt(len(isi))))), marker_color="#4C78A8", name=s.kolom,
         hovertemplate=f"{s.kolom}: %{{x}}<br>baris: %{{y}}<extra></extra>",
     ))
-    garis = [(s.median, "median", "#2C3E50")]
-    garis += [(nilai, nama, "#C0392B") for nilai, nama in ((s.batas_bawah, "pagar bawah"), (s.batas_atas, "pagar atas"))
+    garis = [(s.median, "median", "#F39C12")]
+    garis += [(nilai, nama, "#E74C3C") for nilai, nama in ((s.batas_bawah, "pagar bawah"), (s.batas_atas, "pagar atas"))
               if s.minimum <= nilai <= s.maksimum]
-    for nilai, nama, warna in garis:
-        fig.add_vline(x=nilai, line_dash="dash", line_color=warna, annotation_text=f"{nama} {format_angka(nilai)}",
-                      annotation_position="top")
+    # Median dan pagar sering berdekatan: labelnya disusun bertingkat dan mengarah ke dalam supaya tidak saling menimpa.
+    tengah = (s.minimum + s.maksimum) / 2
+    for tingkat, (nilai, nama, warna) in enumerate(garis):
+        fig.add_vline(x=nilai, line_dash="dash", line_color=warna)
+        fig.add_annotation(x=nilai, y=1, yref="paper", yanchor="bottom", yshift=16 * tingkat, showarrow=False,
+                           xanchor="left" if nilai <= tengah else "right", text=f"{nama} {format_angka(nilai)}",
+                           font={"color": warna})
     fig.update_layout(
         title=f"Sebaran {s.kolom} ({format_angka(s.pencilan)} pencilan pada {format_pengali(s.pengali)})",
-        xaxis_title=s.kolom, yaxis_title="banyak baris", showlegend=False, bargap=0.05, height=340,
-        margin={"l": 10, "r": 10, "t": 60, "b": 36},
+        xaxis_title=s.kolom, yaxis_title="banyak baris", showlegend=False, bargap=0.05, height=380,
+        margin={"l": 10, "r": 10, "t": 100, "b": 36},
     )
     if template:
         fig.update_layout(template=template)

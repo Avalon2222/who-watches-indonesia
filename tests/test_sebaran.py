@@ -195,6 +195,15 @@ def test_grafik_histogram_dengan_garis_median_dan_pagar(kontrak):
     assert "2 pencilan pada 1,5 × IQR" in fig.layout.title.text
 
 
+def test_label_garis_grafik_tidak_saling_menimpa(kontrak):
+    s = sb.ringkas(kontrak, "nilai")
+    label = sb.grafik(kontrak, s).layout.annotations
+    assert [a.text for a in label] == ["median 11", "pagar bawah 7", "pagar atas 15"]
+    assert len({a.yshift for a in label}) == len(label), "tiap label di ketinggian sendiri"
+    kanan = pd.DataFrame({"x": [-500, 10, 11, 12, 13]})
+    assert {a.xanchor for a in sb.grafik(kanan, sb.ringkas(kanan, "x")).layout.annotations} == {"right"}
+
+
 def test_grafik_tanpa_garis_pagar_di_luar_rentang_data(kontrak):
     s = sb.ringkas(kontrak, "nilai", 300)
     assert [b.x0 for b in sb.grafik(kontrak, s).layout.shapes] == [s.median]
