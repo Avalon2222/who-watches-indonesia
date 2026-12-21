@@ -226,5 +226,42 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def grafik(df: pd.DataFrame, s: Sebaran, template: str | None = None) -> go.Figure:
+    """Histogram nilai kolom dengan garis putus-putus di median dan di kedua pagar yang masih di dalam rentang data."""
+    isi = nilai_angka(df, s.kolom).dropna()
+    fig = go.Figure(go.Histogram(
+        x=isi, nbinsx=min(40, max(5, int(math.sqrt(len(isi))))), marker_color="#4C78A8", name=s.kolom,
+        hovertemplate=f"{s.kolom}: %{{x}}<br>baris: %{{y}}<extra></extra>",
+    ))
+    garis = [(s.median, "median", "#2C3E50")]
+    garis += [(nilai, nama, "#C0392B") for nilai, nama in ((s.batas_bawah, "pagar bawah"), (s.batas_atas, "pagar atas"))
+              if s.minimum <= nilai <= s.maksimum]
+    for nilai, nama, warna in garis:
+        fig.add_vline(x=nilai, line_dash="dash", line_color=warna, annotation_text=f"{nama} {format_angka(nilai)}",
+                      annotation_position="top")
+    fig.update_layout(
+        title=f"Sebaran {s.kolom} ({format_angka(s.pencilan)} pencilan pada {format_pengali(s.pengali)})",
+        xaxis_title=s.kolom, yaxis_title="banyak baris", showlegend=False, bargap=0.05, height=340,
+        margin={"l": 10, "r": 10, "t": 60, "b": 36},
+    )
+    if template:
+        fig.update_layout(template=template)
+    return fig
+
+
+def csv_pencilan(df: pd.DataFrame, s: Sebaran) -> str:
+    """Baris pencilan (dengan kolom :data:`POSISI`) sebagai CSV, urutan sama dengan :func:`pencilan`."""
+    return pencilan(df, s).to_csv(index=False)
+
+
+def nama_berkas_csv(berkas: str, s: Sebaran) -> str:
+    """``pencilan_kontrak_nilai_usd_1_5iqr.csv`` (huruf kecil, angka, dan garis bawah saja)."""
+    nama = Path(berkas).name
+    nama = nama[: -len(ekstensi(nama))] if ekstensi(nama) else nama
+    pengali = desimal_singkat(s.pengali).replace(",", "_")
+    teks = f"pencilan_{nama}_{s.kolom}_{pengali}iqr".lower()
+    return re.sub(r"_+", "_", re.sub(r"[^a-z0-9]+", "_", teks)).strip("_") + ".csv"
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

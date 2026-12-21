@@ -25,8 +25,8 @@ import streamlit as st
 
 from src import (
     aksesibel, cuplikan, dua_periode, ekspor_excel, glosarium, kamus_data, kesegaran, klasemen, klasifikasi,
-    laporan, muat_data, mulai_cepat, orbit, paket_data, panduan, pencarian, penyaring, ringkasan, sitasi,
-    tabel_silang, tautan, wilayah,
+    laporan, muat_data, mulai_cepat, orbit, paket_data, panduan, pencarian, penyaring, ringkasan, sebaran,
+    sitasi, tabel_silang, tautan, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
@@ -101,6 +101,12 @@ def muat_tabel_penyaring():
 def muat_tabel_silang():
     """Berkas data yang punya minimal dua sumbu kategori, dimuat sekali untuk 🧮 Tabel silang."""
     return tabel_silang.muat_berkas_silang()
+
+
+@st.cache_data(show_spinner="Memuat berkas data untuk sebaran…")
+def muat_tabel_sebaran():
+    """Berkas data yang punya kolom angka, dimuat sekali untuk 📐 Sebaran & pencilan."""
+    return sebaran.muat_berkas_sebaran()
 
 
 @st.cache_data(show_spinner="Menyiapkan paket data…")
@@ -732,6 +738,39 @@ with tab_cara:
             st.dataframe(pd.DataFrame(kamus_data.tabel_kolom(berkas_kamus)), hide_index=True, width="stretch")
             st.download_button("⬇️ Unduh kamus data (.md)", kamus_data.teks_markdown(kamus),
                                kamus_data.NAMA_BERKAS, "text/markdown", key="unduh_kamus")
+    # APA: sebaran satu kolom angka dan baris yang menyimpang. MENGAPA: satu nilai ekstrem cukup untuk menggeser rata-rata
+    # dan skala grafik; median, kuartil, dan daftar pencilan menunjukkan baris mana yang perlu dicek lebih dulu.
+    with st.expander(sebaran.JUDUL):
+        st.caption(sebaran.PENGANTAR)
+        sb_tabel = muat_tabel_sebaran()
+        if not sb_tabel:
+            st.info(sebaran.TANPA_DATA)
+        else:
+            sb_nama = list(sb_tabel)
+            sb_berkas = st.selectbox(
+                "Berkas data", sb_nama, key="sebaran_berkas",
+                index=sb_nama.index(sebaran.BERKAS_CONTOH) if sebaran.BERKAS_CONTOH in sb_nama else 0,
+            )
+            sb_df = sb_tabel[sb_berkas]
+            sb_opsi = sebaran.kolom_angka(sb_df)
+            sb_awal = sebaran.kolom_bawaan(sb_df)
+            sb_kiri, sb_kanan = st.columns(2)
+            sb_kolom = sb_kiri.selectbox("Kolom angka", sb_opsi, key="sebaran_kolom",
+                                         index=sb_opsi.index(sb_awal) if sb_awal in sb_opsi else 0)
+            sb_pengali = sb_kanan.radio("Batas pencilan", sebaran.PILIHAN_PENGALI, horizontal=True,
+                                        key="sebaran_pengali", format_func=sebaran.format_pengali)
+            sb_hasil = sebaran.ringkas(sb_df, sb_kolom, sb_pengali)
+            st.caption(sebaran.teks_ringkasan(sb_hasil))
+            aksesibel.tampilkan_grafik(st, "sebaran", sebaran.grafik(sb_df, sb_hasil, template=TEMPLATE),
+                                       width="stretch", key="grafik_sebaran")
+            st.dataframe(pd.DataFrame(sebaran.tabel_statistik(sb_hasil)), hide_index=True, width="stretch")
+            sb_luar = sebaran.pencilan(sb_df, sb_hasil)
+            if sb_luar.empty:
+                st.info(sebaran.TANPA_PENCILAN)
+            else:
+                st.dataframe(sb_luar, hide_index=True, width="stretch")
+                st.download_button("⬇️ Unduh baris pencilan (.csv)", sebaran.csv_pencilan(sb_df, sb_hasil),
+                                   sebaran.nama_berkas_csv(sb_berkas, sb_hasil), "text/csv", key="unduh_pencilan")
     # APA: tabel silang dua kolom kategori. MENGAPA: "berapa per X per Y?" butuh dua sumbu sekaligus, dan di spreadsheet
     # ini berarti pivot table manual yang mudah salah; di sini jumlah di tepi selalu utuh walau kategorinya dilipat.
     with st.expander(tabel_silang.JUDUL):

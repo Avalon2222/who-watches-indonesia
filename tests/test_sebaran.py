@@ -183,3 +183,35 @@ def test_cli_gagal_dengan_pesan_jelas(capsys):
     assert "Gagal" in capsys.readouterr().err
     assert sb.main([sb.BERKAS_CONTOH, sb.CONTOH, "--pengali", "banyak"]) == 1
     assert "--pengali harus angka" in capsys.readouterr().err
+
+
+def test_grafik_histogram_dengan_garis_median_dan_pagar(kontrak):
+    s = sb.ringkas(kontrak, "nilai")
+    fig = sb.grafik(kontrak, s, template="plotly_white")
+    assert fig.data[0].type == "histogram"
+    assert sorted(float(x) for x in fig.data[0].x) == sorted([10, 12, 11, 13, 9, 10, 500, -80, 12])
+    garis = [b.x0 for b in fig.layout.shapes]
+    assert garis == [s.median, s.batas_bawah, s.batas_atas]
+    assert "2 pencilan pada 1,5 × IQR" in fig.layout.title.text
+
+
+def test_grafik_tanpa_garis_pagar_di_luar_rentang_data(kontrak):
+    s = sb.ringkas(kontrak, "nilai", 300)
+    assert [b.x0 for b in sb.grafik(kontrak, s).layout.shapes] == [s.median]
+
+
+def test_csv_pencilan_sama_dengan_tabel_pencilan(kontrak):
+    import io
+    s = sb.ringkas(kontrak, "nilai")
+    hasil = pd.read_csv(io.StringIO(sb.csv_pencilan(kontrak, s)))
+    assert list(hasil.columns) == [sb.POSISI, "instansi", "nilai", "aktif"]
+    assert list(hasil["instansi"]) == ["G", "I"]
+    kosong = pd.read_csv(io.StringIO(sb.csv_pencilan(kontrak, sb.ringkas(kontrak, "nilai", 300))))
+    assert kosong.empty and list(kosong.columns)[0] == sb.POSISI
+
+
+def test_nama_berkas_csv_aman():
+    s = sb.ringkas(pd.DataFrame({"Nilai (USD)": [1, 2, 3]}), "Nilai (USD)")
+    assert sb.nama_berkas_csv("sub/Kontrak AS.csv.gz", s) == "pencilan_kontrak_as_nilai_usd_1_5iqr.csv"
+    s3 = sb.ringkas(pd.DataFrame({"x": [1, 2]}), "x", 3)
+    assert sb.nama_berkas_csv("a.json", s3) == "pencilan_a_x_3iqr.csv"
