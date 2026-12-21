@@ -175,6 +175,27 @@ python -m src.kamus_data          # tulis ulang docs/KAMUS_DATA.md
 python -m src.kamus_data --cek    # pastikan berkas dan kolomnya masih sama (keluar 1 kalau beda)
 ```
 
+## 📐 Sebaran & pencilan
+
+Di tab penjelasan ada ekspander **📐 Sebaran & pencilan**. Pilih satu berkas data dan satu kolom angka; ringkasannya
+memakai minimum, kuartil 1, median, kuartil 3, dan maksimum, yang tidak mudah tergeser satu nilai ekstrem seperti
+rata-rata. Baris yang nilainya di bawah `Q1 - k × IQR` atau di atas `Q3 + k × IQR` (aturan Tukey, `k` = 1,5 untuk
+pencilan umum atau 3 untuk pencilan ekstrem) ditandai sebagai pencilan, diurutkan dari yang paling jauh dari median,
+dan bisa diunduh sebagai CSV untuk dicek satu per satu. Histogramnya menandai median dan kedua pagar.
+
+Dari terminal:
+
+```bash
+python -m src.sebaran                                   # berkas dan kolom contoh
+python -m src.sebaran data/katalog_satelit.csv massa_kg   # kolom lain di berkas mana pun
+python -m src.sebaran data/katalog_satelit.csv massa_kg --pengali 3
+```
+
+Semua logikanya murni di `src/sebaran.py` dan diuji di `tests/test_sebaran.py`. Kuartil dihitung dengan interpolasi
+linear seperti bawaan pandas, nilai yang tepat di pagar tidak dihitung sebagai pencilan, dan sel yang kosong atau bukan
+angka tidak ikut dihitung tetapi jumlahnya selalu disebut di ringkasan. Pencilan bukan berarti salah: bisa salah ketik,
+kejadian luar biasa, atau memang begitu datanya.
+
 ## 🧮 Tabel silang
 
 Di tab penjelasan ada ekspander **🧮 Tabel silang**. Pilih satu berkas data lalu dua kolom kategori, satu untuk baris
