@@ -144,3 +144,87 @@ def tabel_statistik(s: Sebaran) -> list[dict]:
         ("pencilan di bawah", s.di_bawah), ("pencilan di atas", s.di_atas),
     ]
     return [dict(zip(KOLOM_STATISTIK, (nama, format_angka(nilai)))) for nama, nilai in baris]
+
+
+def teks_ringkasan(s: Sebaran) -> str:
+    """Satu kalimat: median dan separuh nilai di tengah, lalu berapa pencilannya."""
+    teks = (f"{format_angka(s.jumlah)} nilai {s.kolom}: median {format_angka(s.median)}, separuh nilai di tengah "
+            f"antara {format_angka(s.q1)} dan {format_angka(s.q3)}")
+    if s.pencilan == 0:
+        teks += f"; tidak ada pencilan pada {format_pengali(s.pengali)}"
+    else:
+        persen = desimal_singkat(round(100 * s.pencilan / s.jumlah, 1))
+        bagian = [f"{format_angka(n)} {nama}" for n, nama in ((s.di_bawah, DI_BAWAH), (s.di_atas, DI_ATAS)) if n]
+        teks += f"; {format_angka(s.pencilan)} pencilan ({persen} %) pada {format_pengali(s.pengali)}: " + ", ".join(bagian)
+    if s.iqr == 0:
+        teks += ". IQR nol (lebih dari separuh nilainya sama), jadi setiap nilai yang berbeda terhitung pencilan"
+    if s.kosong:
+        teks += f". {format_angka(s.kosong)} baris kosong atau bukan angka tidak dihitung"
+    return teks + "."
+
+
+def kolom_bawaan(df: pd.DataFrame) -> str | None:
+    """Kolom angka yang paling masuk akal untuk diringkas: yang biasa dijumlahkan (lihat 🏆 Klasemen) kalau ada, kalau
+    tidak kolom angka pertama; ``None`` kalau tidak ada kolom angka."""
+    return angka_bawaan(df) or next(iter(kolom_angka(df)), None)
+
+
+def muat_berkas_sebaran(folder: Path = FOLDER_DATA) -> dict[str, pd.DataFrame]:
+    """Semua berkas data di ``folder`` yang punya kolom angka, dipetakan dari jalur relatifnya."""
+    folder = Path(folder)
+    hasil = {}
+    for path in daftar_berkas(folder):
+        tabel = muat_tabel(path)
+        if tabel is not None and kolom_angka(tabel):
+            hasil[path.relative_to(folder).as_posix()] = tabel
+    return hasil
+
+
+def sebaran_berkas(berkas: str = BERKAS_CONTOH, kolom: str | None = None, pengali: float = PENGALI,
+                   folder: Path = FOLDER_DATA) -> tuple[pd.DataFrame, Sebaran]:
+    """Jalan pintas untuk terminal dan tes: baca berkas, pilih kolom (bawaan :func:`kolom_bawaan`), lalu ringkas."""
+    tabel = muat_tabel(Path(folder) / berkas)
+    if tabel is None:
+        raise FileNotFoundError(f"berkas {berkas!r} tidak bisa dibaca sebagai tabel")
+    pilihan = kolom_angka(tabel)
+    kolom = kolom or kolom_bawaan(tabel)
+    if kolom not in pilihan:
+        raise ValueError(f"kolom {kolom!r} bukan kolom angka; yang ada: {pilihan}")
+    return tabel, ringkas(tabel, kolom, pengali)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m src.sebaran [berkas [kolom]] [--pengali k]``; tanpa argumen memakai :data:`BERKAS_CONTOH` dan
+    :data:`CONTOH`."""
+    arg = sys.argv[1:] if argv is None else list(argv)
+    pengali = PENGALI
+    if "--pengali" in arg:
+        i = arg.index("--pengali")
+        teks = arg[i + 1] if i + 1 < len(arg) else ""
+        try:
+            pengali = float(teks.replace(",", "."))
+        except ValueError:
+            print(f"Gagal: --pengali harus angka, bukan {teks!r}", file=sys.stderr)
+            return 1
+        arg = arg[:i] + arg[i + 2:]
+    berkas = arg[0] if arg else BERKAS_CONTOH
+    if berkas.startswith("data/"):
+        berkas = berkas[5:]
+    kolom = arg[1] if len(arg) >= 2 else (CONTOH if not arg else None)
+    try:
+        tabel, s = sebaran_berkas(berkas, kolom, pengali)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Gagal: {e}", file=sys.stderr)
+        return 1
+    print(f"{JUDUL} {berkas} · {s.kolom}")
+    print(teks_ringkasan(s))
+    print(pd.DataFrame(tabel_statistik(s)).to_string(index=False))
+    luar = pencilan(tabel, s)
+    if not luar.empty:
+        print(f"\nPencilan terjauh dari median (paling banyak {MAKS_CETAK}):")
+        print(luar.head(MAKS_CETAK).to_string(index=False, max_colwidth=40))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
