@@ -1,0 +1,146 @@
+"""Sebaran & pencilan: lima angka ringkasan satu kolom angka, lalu baris mana yang nilainya jauh dari yang lain.
+
+Rata-rata sering menipu: satu kontrak raksasa atau satu tahun dengan korban luar biasa banyak sudah cukup untuk
+menggeser rata-rata seluruh kolom. Modul ini meringkas sebaran satu kolom angka dengan cara yang tahan terhadap nilai
+ekstrem (minimum, kuartil 1, median, kuartil 3, maksimum), lalu menandai pencilan dengan aturan Tukey: nilai di bawah
+``Q1 - k × IQR`` atau di atas ``Q3 + k × IQR``, dengan ``IQR = Q3 - Q1`` dan ``k`` biasanya 1,5 (pencilan umum) atau 3
+(pencilan ekstrem). Semua fungsi murni (tanpa Streamlit) supaya mudah dites; ``app.py`` cukup memanggil
+:func:`muat_berkas_sebaran` sekali (di-cache) lalu :func:`ringkas` dan :func:`pencilan` setiap kali pilihannya berubah.
+
+Dari terminal::
+
+    python -m src.sebaran                              # berkas dan kolom contoh
+    python -m src.sebaran data/berkas.csv nilai        # satu kolom angka di berkas lain
+    python -m src.sebaran data/berkas.csv nilai --pengali 3
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+import plotly.graph_objects as go
+
+from src.cuplikan import FOLDER_DATA, daftar_berkas, ekstensi
+from src.dua_periode import format_angka, kolom_angka, muat_tabel
+from src.klasemen import angka_bawaan
+from src.penyaring import ke_angka
+
+JUDUL = "📐 Sebaran & pencilan"
+PENGANTAR = (
+    "Pilih satu berkas data dan satu kolom angka. Ringkasannya memakai median dan kuartil, yang tidak mudah tergeser "
+    "nilai ekstrem, lalu baris yang nilainya jauh di luar rentang antarkuartil (IQR) ditandai sebagai pencilan supaya "
+    "bisa dicek satu per satu: salah ketik, kejadian luar biasa, atau memang begitu datanya."
+)
+TANPA_DATA = "Tidak ada berkas data dengan kolom angka yang bisa diringkas."
+TANPA_PENCILAN = "Tidak ada baris di luar pagar: semua nilainya masih dalam rentang yang wajar untuk kolom ini."
+BERKAS_CONTOH = "katalog_satelit.csv"
+#: Kolom angka contoh di :data:`BERKAS_CONTOH` untuk terminal, README, dan tes.
+CONTOH = "massa_kg"
+#: Pengali IQR untuk pagar Tukey: 1,5 untuk pencilan umum, 3 untuk pencilan ekstrem.
+PENGALI = 1.5
+PILIHAN_PENGALI = (1.5, 3.0)
+POSISI = "posisi"
+DI_BAWAH, DI_ATAS = "di bawah pagar", "di atas pagar"
+KOLOM_STATISTIK = ("statistik", "nilai")
+MAKS_CETAK = 10
+
+
+@dataclass(frozen=True)
+class Sebaran:
+    """Ringkasan sebaran satu kolom angka beserta pagar pencilannya."""
+
+    kolom: str
+    jumlah: int
+    kosong: int
+    minimum: float
+    q1: float
+    median: float
+    q3: float
+    maksimum: float
+    rata: float
+    simpangan: float
+    pengali: float
+    batas_bawah: float
+    batas_atas: float
+    di_bawah: int
+    di_atas: int
+
+    @property
+    def iqr(self) -> float:
+        """Rentang antarkuartil, ``Q3 - Q1``."""
+        return self.q3 - self.q1
+
+    @property
+    def pencilan(self) -> int:
+        """Banyaknya nilai di luar kedua pagar."""
+        return self.di_bawah + self.di_atas
+
+
+def nilai_angka(df: pd.DataFrame, kolom: str) -> pd.Series:
+    """Kolom sebagai angka; sel yang bukan angka, boolean, atau tak hingga menjadi NaN."""
+    if kolom not in df.columns:
+        raise ValueError(f"kolom {kolom!r} tidak ada di tabel")
+    angka = ke_angka(df[kolom]).astype(float)
+    return angka.where(angka.abs() != math.inf)
+
+
+def ringkas(df: pd.DataFrame, kolom: str, pengali: float = PENGALI) -> Sebaran:
+    """Lima angka ringkasan, rata-rata, simpangan baku, dan pagar Tukey ``Q1 - k × IQR`` .. ``Q3 + k × IQR``.
+
+    Kuartil dihitung dengan interpolasi linear (bawaan pandas). Nilai yang tepat di pagar tidak dihitung sebagai
+    pencilan."""
+    if not pengali > 0:
+        raise ValueError(f"pengali harus lebih dari nol, bukan {pengali!r}")
+    seri = nilai_angka(df, kolom)
+    isi = seri.dropna()
+    if isi.empty:
+        raise ValueError(f"kolom {kolom!r} tidak berisi angka")
+    q1, median, q3 = (float(isi.quantile(q)) for q in (0.25, 0.5, 0.75))
+    iqr = q3 - q1
+    bawah, atas = q1 - pengali * iqr, q3 + pengali * iqr
+    simpangan = float(isi.std(ddof=1)) if len(isi) > 1 else 0.0
+    return Sebaran(
+        kolom=kolom, jumlah=int(len(isi)), kosong=int(len(seri) - len(isi)), minimum=float(isi.min()), q1=q1,
+        median=median, q3=q3, maksimum=float(isi.max()), rata=float(isi.mean()), simpangan=simpangan,
+        pengali=float(pengali), batas_bawah=bawah, batas_atas=atas, di_bawah=int((isi < bawah).sum()),
+        di_atas=int((isi > atas).sum()),
+    )
+
+
+def pencilan(df: pd.DataFrame, s: Sebaran) -> pd.DataFrame:
+    """Baris yang nilainya di luar pagar ``s``, yang paling jauh dari median lebih dulu, dengan kolom :data:`POSISI`
+    di depan. Urutan baris yang sama jauhnya mengikuti urutan di berkas."""
+    seri = nilai_angka(df, s.kolom)
+    luar = seri[(seri < s.batas_bawah) | (seri > s.batas_atas)]
+    jarak = (luar - s.median).abs().sort_values(ascending=False, kind="stable")
+    hasil = df.loc[jarak.index].copy()
+    hasil.insert(0, POSISI, [DI_ATAS if v > s.batas_atas else DI_BAWAH for v in seri.loc[jarak.index]])
+    return hasil.reset_index(drop=True)
+
+
+def desimal_singkat(nilai: float) -> str:
+    """Angka kecil tanpa nol di belakang koma: ``1,5`` · ``3`` · ``22,2``."""
+    return f"{nilai:g}".replace(".", ",")
+
+
+def format_pengali(pengali: float) -> str:
+    """``1,5 × IQR`` · ``3 × IQR``."""
+    return f"{desimal_singkat(pengali)} × IQR"
+
+
+def tabel_statistik(s: Sebaran) -> list[dict]:
+    """Ringkasan sebaran sebagai baris ``statistik``/``nilai`` yang sudah diformat gaya Indonesia."""
+    baris = [
+        ("nilai terbaca", s.jumlah), ("baris kosong / bukan angka", s.kosong), ("minimum", s.minimum),
+        ("kuartil 1 (Q1)", s.q1), ("median", s.median), ("kuartil 3 (Q3)", s.q3), ("maksimum", s.maksimum),
+        ("rata-rata", s.rata), ("simpangan baku", s.simpangan), ("rentang antarkuartil (IQR)", s.iqr),
+        (f"pagar bawah (Q1 - {format_pengali(s.pengali)})", s.batas_bawah),
+        (f"pagar atas (Q3 + {format_pengali(s.pengali)})", s.batas_atas),
+        ("pencilan di bawah", s.di_bawah), ("pencilan di atas", s.di_atas),
+    ]
+    return [dict(zip(KOLOM_STATISTIK, (nama, format_angka(nilai)))) for nama, nilai in baris]
