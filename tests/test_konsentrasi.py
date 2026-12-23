@@ -61,3 +61,49 @@ def test_masukan_yang_ditolak(kontrak):
             ks.hitung(kontrak, "instansi", target=target)
     with pytest.raises(ValueError, match="nol"):
         ks.hitung(pd.DataFrame({"kota": ["A", "B"], "nilai": [0, 0]}), "kota", ks.TOTAL, "nilai")
+
+
+def test_ringkasan_menyebut_kunci_hhi_dan_yang_dilewati(kontrak):
+    teks = ks.teks_ringkasan(ks.hitung(kontrak, "instansi", ks.TOTAL, "nilai"))
+    assert teks == ("2 dari 4 instansi sudah mencakup 80,0 % dari total nilai; yang terbesar A (50,0 %). HHI 3.650 "
+                    "(terpusat), setara dibagi rata ke 2,7 instansi; dengan 4 instansi saja, HHI terendah yang mungkin "
+                    "sudah 2.500; 1 baris tanpa instansi diabaikan.")
+
+
+def test_ringkasan_tanpa_catatan_kalau_kategorinya_cukup_banyak():
+    teks = ks.teks_ringkasan(ks.hitung(pd.DataFrame({"kota": [f"k{i:02d}" for i in range(20)]}), "kota"))
+    assert teks == ("16 dari 20 kota sudah mencakup 80,0 % dari jumlah baris; yang terbesar k00 (5,0 %). HHI 500 "
+                    "(tersebar), setara dibagi rata ke 20,0 kota.")
+
+
+def test_tabel_kunci_hanya_sampai_target(kontrak):
+    tabel = ks.tabel_kunci(ks.hitung(kontrak, "instansi", ks.TOTAL, "nilai"))
+    assert tabel == [
+        {"#": 1, "instansi": "A", "Total nilai": "50", "Pangsa": "50,0 %", "Kumulatif": "50,0 %"},
+        {"#": 2, "instansi": "B", "Total nilai": "30", "Pangsa": "30,0 %", "Kumulatif": "80,0 %"},
+    ]
+
+
+def test_semua_berkas_di_repo_bisa_dihitung():
+    tabel = ks.muat_berkas_konsentrasi()
+    assert ks.BERKAS_CONTOH in tabel
+    for nama, df in tabel.items():
+        k = ks.hitung(df, *ks.bawaan(df))
+        assert k.tabel["pangsa"].sum() == pytest.approx(100), nama
+        assert 1 <= k.kunci <= k.jumlah, nama
+        assert 1 <= k.setara <= k.jumlah + 1e-6, nama
+
+
+def test_terminal(capsys):
+    assert ks.main([]) == 0
+    keluar = capsys.readouterr().out
+    assert ks.BERKAS_CONTOH in keluar and "HHI" in keluar
+    kategori = ks.bawaan(ks.muat_berkas_konsentrasi()[ks.BERKAS_CONTOH])[0]
+    assert ks.main([f"data/{ks.BERKAS_CONTOH}", kategori, "--target", "50"]) == 0
+    assert "jumlah baris" in capsys.readouterr().out, "tanpa kolom angka yang dihitung jumlah barisnya"
+
+
+@pytest.mark.parametrize("argumen", [["tidak_ada.csv"], [ks.BERKAS_CONTOH, "bukan_kolom"], [ks.BERKAS_CONTOH, "--target", "0"]])
+def test_terminal_gagal_dengan_pesan(argumen, capsys):
+    assert ks.main(argumen) == 1
+    assert capsys.readouterr().err.startswith("Gagal:")
