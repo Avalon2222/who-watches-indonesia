@@ -239,6 +239,26 @@ Semua logikanya murni di `src/penyaring.py` dan diuji di `tests/test_penyaring.p
 kosong tidak pernah lolos syarat, dan pencocokan teks tidak peka huruf besar maupun aksen, sama seperti pencarian
 global.
 
+## ⚖️ Konsentrasi
+
+Di tab penjelasan ada ekspander **⚖️ Konsentrasi**. Klasemen menunjukkan siapa yang terbesar, bagian ini menjawab
+seberapa besar kendalinya: berapa kelas yang cukup untuk mencapai 80 % dari total (targetnya bisa diganti 50 atau 90 %),
+lengkap dengan diagram Pareto dan unduh CSV. Sebarannya dirangkum dengan indeks Herfindahl-Hirschman (HHI), yaitu jumlah
+kuadrat pangsa, dari mendekati 0 (tersebar) sampai 10.000 (semuanya milik satu kategori).
+
+Dari terminal:
+
+```bash
+python -m src.konsentrasi                                # berkas dan ukuran bawaan
+python -m src.konsentrasi data/katalog_satelit.csv kelas   # menurut jumlah baris
+python -m src.konsentrasi data/katalog_satelit.csv --target 50
+```
+
+Semua logikanya murni di `src/konsentrasi.py` dan diuji di `tests/test_konsentrasi.py`. Sebutan "tersebar" (di bawah
+1.000), "cukup terpusat", dan "terpusat" (1.800 ke atas) mengikuti patokan pedoman merger Amerika Serikat edisi 2023,
+jadi untuk data selain pasar anggap sebagai gambaran kasar. Angkanya hanya menggambarkan isi berkas data di repo ini:
+kategori yang tidak tercatat tentu tidak ikut terhitung.
+
 ## 🏆 Klasemen
 
 Di tab penjelasan ada ekspander **🏆 Klasemen**. Pilih satu berkas data, kolom kategorinya (misalnya negara atau
