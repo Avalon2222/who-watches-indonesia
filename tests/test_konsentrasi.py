@@ -1,4 +1,6 @@
 """Tes modul konsentrasi: aturan Pareto, HHI, ringkasan, terminal, dan diagramnya."""
+import io
+
 import pandas as pd
 import pytest
 
@@ -107,3 +109,34 @@ def test_terminal(capsys):
 def test_terminal_gagal_dengan_pesan(argumen, capsys):
     assert ks.main(argumen) == 1
     assert capsys.readouterr().err.startswith("Gagal:")
+
+
+def test_grafik_pareto_satu_sumbu_persen(kontrak):
+    k = ks.hitung(kontrak, "instansi", ks.TOTAL, "nilai")
+    batang, garis = ks.grafik(k, template="plotly_dark").data
+    assert list(batang.y) == pytest.approx([50, 30, 15, 5])
+    assert list(garis.y) == pytest.approx([50, 80, 95, 100])
+    assert garis.yaxis is None, "batang dan garis memakai sumbu yang sama"
+    assert batang.marker.color[1] != batang.marker.color[2], "kategori kunci dibedakan warnanya"
+
+
+def test_grafik_memotong_kategori_dan_label_panjang():
+    nama = [f"Kementerian dengan nama yang panjang sekali nomor {i:02d}" for i in range(ks.MAKS_BATANG + 5)]
+    fig = ks.grafik(ks.hitung(pd.DataFrame({"instansi": nama}), "instansi"))
+    assert len(fig.data[0].x) == ks.MAKS_BATANG
+    assert f"{ks.MAKS_BATANG} teratas dari {ks.MAKS_BATANG + 5}" in fig.layout.title.text
+    assert max(len(t) for t in fig.layout.xaxis.ticktext) <= ks.MAKS_LABEL
+    assert list(fig.data[0].x) == nama[:ks.MAKS_BATANG], "nama lengkap tetap dipakai di hover"
+
+
+def test_deskripsi_untuk_pembaca_layar(kontrak):
+    assert ks.deskripsi(ks.hitung(kontrak, "instansi", ks.TOTAL, "nilai")) == (
+        "Grafik batang pangsa 4 instansi dengan garis kumulatif. Teratas: A 50,0 %, B 30,0 %, C 15,0 %. "
+        "Garisnya melewati target 80 % di instansi ke-2.")
+
+
+def test_csv_memuat_semua_kategori(kontrak):
+    csv = ks.csv_konsentrasi(ks.hitung(kontrak, "instansi", ks.TOTAL, "nilai"))
+    df = pd.read_csv(io.StringIO(csv))
+    assert list(df.columns) == ["instansi", "nilai", "pangsa", "kumulatif"]
+    assert list(df["instansi"]) == ["A", "B", "C", "D"]
