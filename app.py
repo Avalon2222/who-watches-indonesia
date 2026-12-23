@@ -25,8 +25,8 @@ import streamlit as st
 
 from src import (
     aksesibel, cuplikan, dua_periode, ekspor_excel, glosarium, kamus_data, kesegaran, klasemen, klasifikasi,
-    laporan, muat_data, mulai_cepat, orbit, paket_data, panduan, pencarian, penyaring, ringkasan, sebaran,
-    sitasi, tabel_silang, tautan, wilayah,
+    konsentrasi, laporan, muat_data, mulai_cepat, orbit, paket_data, panduan, pencarian, penyaring,
+    ringkasan, sebaran, sitasi, tabel_silang, tautan, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
@@ -859,6 +859,47 @@ with tab_cara:
                 st.caption(f"Hanya {penyaring.MAKS_TAMPIL} baris pertama yang tampil; berkas unduhannya memuat semua baris.")
             st.download_button("⬇️ Unduh hasil saringan (.csv)", penyaring.csv_hasil(ps_hasil),
                                penyaring.nama_berkas_csv(ps_berkas, ps_syarat), "text/csv", key="unduh_saringan")
+    # APA: seberapa terpusat satu ukuran di segelintir kategori. MENGAPA: klasemen menunjukkan siapa yang terbesar, tetapi
+    # belum menjawab apakah yang terbesar itu menguasai semuanya; diagram Pareto dan HHI menjawabnya dengan angka.
+    with st.expander(konsentrasi.JUDUL):
+        st.caption(konsentrasi.PENGANTAR)
+        ks_tabel = muat_tabel_klasemen()
+        if not ks_tabel:
+            st.info(konsentrasi.TANPA_DATA)
+        else:
+            ks_nama = list(ks_tabel)
+            ks_berkas = st.selectbox(
+                "Berkas data", ks_nama, key="konsentrasi_berkas",
+                index=ks_nama.index(konsentrasi.BERKAS_CONTOH) if konsentrasi.BERKAS_CONTOH in ks_nama else 0,
+            )
+            ks_df = ks_tabel[ks_berkas]
+            ks_kategori_awal, ks_ukuran_awal, ks_angka_awal = konsentrasi.bawaan(ks_df)
+            ks_opsi_kategori = klasemen.kolom_kategori(ks_df)
+            ks_opsi_ukuran = [u for u in konsentrasi.UKURAN if u in klasemen.ukuran_tersedia(ks_df)]
+            ks_kiri, ks_kanan = st.columns(2)
+            ks_kategori = ks_kiri.selectbox("Kolom kategori", ks_opsi_kategori, key="konsentrasi_kategori",
+                                            index=ks_opsi_kategori.index(ks_kategori_awal))
+            ks_ukuran = ks_kanan.selectbox("Ukuran", ks_opsi_ukuran, key="konsentrasi_ukuran",
+                                           index=ks_opsi_ukuran.index(ks_ukuran_awal))
+            ks_angka = None
+            if ks_ukuran == konsentrasi.TOTAL:
+                ks_opsi_angka = klasemen.kolom_angka(ks_df)
+                ks_angka = st.selectbox("Kolom angka", ks_opsi_angka, key="konsentrasi_angka",
+                                        index=ks_opsi_angka.index(ks_angka_awal) if ks_angka_awal in ks_opsi_angka else 0)
+            ks_target = st.radio("Target pangsa kumulatif (%)", konsentrasi.PILIHAN_TARGET, horizontal=True,
+                                 key="konsentrasi_target", index=konsentrasi.PILIHAN_TARGET.index(konsentrasi.TARGET))
+            try:
+                ks_hasil = konsentrasi.hitung(ks_df, ks_kategori, ks_ukuran, ks_angka, ks_target)
+            except ValueError as e:
+                st.info(f"Konsentrasi tidak bisa dihitung: {e}.")
+            else:
+                st.caption(konsentrasi.teks_ringkasan(ks_hasil))
+                aksesibel.tampilkan_grafik(st, "konsentrasi", konsentrasi.grafik(ks_hasil, template=TEMPLATE),
+                                           deskripsi=konsentrasi.deskripsi(ks_hasil), width="stretch",
+                                           key="grafik_konsentrasi")
+                st.dataframe(pd.DataFrame(konsentrasi.tabel_kunci(ks_hasil)), hide_index=True, width="stretch")
+                st.download_button("⬇️ Unduh semua kategori (.csv)", konsentrasi.csv_konsentrasi(ks_hasil),
+                                   "konsentrasi.csv", "text/csv", key="unduh_konsentrasi")
     # APA: klasemen kategori menurut satu ukuran. MENGAPA: "siapa yang paling besar?" adalah pertanyaan pertama pada
     # tabel apa pun, dan jawabannya tidak boleh bergantung pada pengurutan manual di spreadsheet.
     with st.expander(klasemen.JUDUL):
