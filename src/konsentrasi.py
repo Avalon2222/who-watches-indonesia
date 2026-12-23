@@ -6,16 +6,26 @@ Indeks Herfindahl-Hirschman (HHI) menjumlahkan kuadrat pangsa: mendekati 0 kalau
 satu kategori. Jumlah setara (10.000 / HHI) menerjemahkannya menjadi "seolah-olah dibagi rata ke sekian kategori".
 Semua fungsi murni (tanpa Streamlit) supaya mudah dites; kolom kategori dan penghitungannya dipinjam dari
 :mod:`src.klasemen`.
+
+Dari terminal::
+
+    python -m src.konsentrasi                                   # berkas dan ukuran bawaan
+    python -m src.konsentrasi data/berkas.csv kategori angka --target 90
 """
 
 from __future__ import annotations
 
+import argparse
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 
 from src import klasemen
-from src.klasemen import BARIS, TOTAL
+from src.cuplikan import FOLDER_DATA
+from src.dua_periode import format_angka, muat_tabel
+from src.klasemen import BARIS, BERKAS_CONTOH, TOTAL, format_pangsa, label_ukuran
 
 JUDUL = "⚖️ Konsentrasi"
 PENGANTAR = (
@@ -88,3 +98,78 @@ def hitung(df: pd.DataFrame, kategori: str, ukuran: str = BARIS, angka: str | No
     kunci = int((hasil["kumulatif"] < target - 1e-9).sum()) + 1
     return Konsentrasi(kategori, ukuran, angka if ukuran == TOTAL else None, float(target), hasil, total,
                        min(kunci, len(hasil)), float((pangsa ** 2).sum()), len(tabel) - len(positif), kosong)
+
+
+def teks_ringkasan(k: Konsentrasi) -> str:
+    """Dua kalimat: berapa kategori yang cukup untuk mencapai target, lalu HHI dengan sebutannya. Catatan ditambahkan
+    kalau kategorinya terlalu sedikit untuk disebut tersebar, atau ada data yang dilewati."""
+    ukuran = label_ukuran(k.ukuran, k.angka).lower()
+    cakupan = float(k.tabel["kumulatif"].iloc[k.kunci - 1])
+    teks = (f"{format_angka(k.kunci)} dari {format_angka(k.jumlah)} {k.kategori} sudah mencakup {format_pangsa(cakupan)} "
+            f"dari {ukuran}; yang terbesar {k.tabel['kategori'].iloc[0]} ({format_pangsa(k.tabel['pangsa'].iloc[0])}). "
+            f"HHI {format_angka(round(k.hhi))} ({k.tingkat}), setara dibagi rata ke {format_setara(k.setara)} {k.kategori}")
+    terendah = 10_000 / k.jumlah
+    if terendah >= TINGKAT[-1][0]:
+        teks += f"; dengan {k.jumlah} {k.kategori} saja, HHI terendah yang mungkin sudah {format_angka(round(terendah))}"
+    if k.negatif:
+        teks += f"; {format_angka(k.negatif)} {k.kategori} bernilai negatif dilewati"
+    if k.kosong:
+        teks += f"; {format_angka(k.kosong)} baris tanpa {k.kategori} diabaikan"
+    return teks + "."
+
+
+def format_setara(nilai: float) -> str:
+    """Satu angka di belakang koma: ``4,3`` · ``12,0``."""
+    return f"{nilai:.1f}".replace(".", ",")
+
+
+def tabel_kunci(k: Konsentrasi) -> list[dict]:
+    """Kategori yang bersama-sama mencapai target, siap tampil dengan angka berformat."""
+    label = label_ukuran(k.ukuran, k.angka)
+    return [{"#": i, k.kategori: b.kategori, label: format_angka(b.nilai), "Pangsa": format_pangsa(b.pangsa),
+             "Kumulatif": format_pangsa(b.kumulatif)}
+            for i, b in enumerate(k.tabel.head(k.kunci).itertuples(), start=1)]
+
+
+def bawaan(df: pd.DataFrame) -> tuple[str, str, str | None]:
+    """``(kategori, ukuran, angka)`` awal, sama dengan yang dipakai klasemen."""
+    return klasemen.bawaan(df)
+
+
+def muat_berkas_konsentrasi(folder: Path = FOLDER_DATA) -> dict[str, pd.DataFrame]:
+    """Berkas data di ``folder`` yang punya kolom kategori, dipetakan dari jalur relatifnya."""
+    return klasemen.muat_berkas_kategori(folder)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m src.konsentrasi [berkas [kategori [angka]]] [--target persen]``. Tanpa ``angka`` yang dihitung adalah
+    ukuran bawaan berkasnya, atau jumlah baris kalau kategorinya dipilih sendiri."""
+    pengurai = argparse.ArgumentParser(prog="python -m src.konsentrasi", description="Konsentrasi satu berkas data.")
+    pengurai.add_argument("berkas", nargs="?", default=BERKAS_CONTOH)
+    pengurai.add_argument("kategori", nargs="?")
+    pengurai.add_argument("angka", nargs="?")
+    pengurai.add_argument("--target", type=float, default=TARGET, help="pangsa kumulatif yang dikejar, dalam persen")
+    arg = pengurai.parse_args(argv)
+    berkas = arg.berkas.removeprefix("data/")
+    tabel = muat_tabel(FOLDER_DATA / berkas)
+    if tabel is None:
+        print(f"Gagal: berkas {berkas!r} tidak bisa dibaca sebagai tabel", file=sys.stderr)
+        return 1
+    try:
+        kategori, ukuran, angka = bawaan(tabel)
+        if arg.kategori:
+            if arg.kategori not in tabel.columns:
+                raise ValueError(f"kolom {arg.kategori!r} tidak ada; kolom kategori: {klasemen.kolom_kategori(tabel)}")
+            kategori, ukuran, angka = arg.kategori, TOTAL if arg.angka else BARIS, arg.angka
+        hasil = hitung(tabel, kategori, ukuran, angka, arg.target)
+    except ValueError as e:
+        print(f"Gagal: {e}", file=sys.stderr)
+        return 1
+    print(f"{JUDUL} {berkas}")
+    print(teks_ringkasan(hasil))
+    print(pd.DataFrame(tabel_kunci(hasil)).to_string(index=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
