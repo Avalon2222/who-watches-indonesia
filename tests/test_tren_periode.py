@@ -1,7 +1,10 @@
 """Tes modul tren per periode: periode kosong, rata-rata bergerak, periode yang belum penuh, dan ringkasannya."""
+import io
+
 import pandas as pd
 import pytest
 
+from src import klasemen
 from src import tren_periode as tp
 
 
@@ -124,3 +127,58 @@ def test_masukan_yang_ditolak(kejadian):
         tp.susun(kejadian, "tanggal", jendela=0)
     with pytest.raises(ValueError, match="satuan untuk kolom 'tahun'"):
         tp.susun(tahunan([1, 2]), "tahun", "bulan")
+
+
+def test_grafik_batang_atau_garis_menurut_ukuran(kejadian):
+    total = tp.grafik(tp.susun(kejadian, "tanggal", "bulan", tp.TOTAL, "korban"))
+    assert [j.type for j in total.data] == ["bar", "scatter"]
+    assert list(total.data[0].marker.opacity) == [1, 1, 1, 0.4], "bulan yang belum penuh digambar pucat"
+    rata = tp.grafik(tp.susun(kejadian, "tanggal", "bulan", tp.RATA, "korban", jendela=1))
+    assert [j.type for j in rata.data] == ["scatter"], "tanpa garis rata-rata bergerak kalau jendelanya 1"
+
+
+def test_deskripsi_dimulai_dengan_jenis_grafik(kejadian):
+    t = tp.susun(kejadian, "tanggal", "bulan", tp.TOTAL, "korban")
+    assert tp.deskripsi(t) == f"Grafik batang dengan rata-rata bergerak 3 bulan. {tp.teks_ringkasan(t)}"
+
+
+def test_tabel_dari_periode_terbaru(kejadian):
+    tabel = tp.tabel_tren(tp.susun(kejadian, "tanggal", "bulan", tp.TOTAL, "korban"), 2)
+    assert tabel == [
+        {"Periode": "Apr 2026", "Total korban": "90", "Baris": "1", "Perubahan": "–", "Rata-rata 3 bulan": "–"},
+        {"Periode": "Mar 2026", "Total korban": "60", "Baris": "1", "Perubahan": "–", "Rata-rata 3 bulan": "30"},
+    ]
+
+
+def test_csv_memuat_semua_periode(kejadian):
+    csv = pd.read_csv(io.StringIO(tp.csv_tren(tp.susun(kejadian, "tanggal", "bulan", tp.TOTAL, "korban"))))
+    assert list(csv.columns) == ["bulan", "nilai", "baris", "rata_bergerak", "perubahan"]
+    assert list(csv["nilai"]) == [30, 0, 60, 90]
+
+
+def test_semua_berkas_di_repo_bisa_dihitung():
+    from src.dua_periode import muat_berkas_waktu
+    berkas = muat_berkas_waktu()
+    assert tp.BERKAS_CONTOH in berkas
+    for nama, df in berkas.items():
+        ukuran, angka = tp.bawaan(df)
+        for waktu in tp.kolom_waktu(df):
+            t = tp.susun(df, waktu, ukuran=ukuran, angka=angka)
+            assert t.dipotong or t.tabel["baris"].sum() == len(df) - t.tanpa_waktu, (nama, waktu)
+            assert tp.teks_ringkasan(t)
+
+
+def test_kelompok_bawaan_ada_di_datanya():
+    for berkas, (kolom, nilai) in tp.KELOMPOK_BAWAAN.items():
+        df = tp.muat_tabel(tp.FOLDER_DATA / berkas)
+        assert kolom in klasemen.kolom_kategori(df)
+        assert nilai in tp.nilai_kelompok(df, kolom)
+
+
+def test_perintah_terminal(capsys):
+    assert tp.main([]) == 0
+    assert tp.main([f"data/{tp.BERKAS_CONTOH}", "--ukuran", tp.BARIS, "--jendela", "1"]) == 0
+    assert "Jumlah baris per" in capsys.readouterr().out
+    assert tp.main(["tidak_ada.csv"]) == 1
+    assert tp.main([tp.BERKAS_CONTOH, "--hanya", "tanpa pemisah"]) == 1
+    assert "kolom=nilai" in capsys.readouterr().err
