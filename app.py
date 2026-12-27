@@ -25,8 +25,8 @@ import streamlit as st
 
 from src import (
     aksesibel, cuplikan, dua_periode, ekspor_excel, glosarium, kamus_data, kesegaran, klasemen, klasifikasi,
-    konsentrasi, laporan, muat_data, mulai_cepat, orbit, paket_data, panduan, pencarian, penyaring,
-    ringkasan, sebaran, sitasi, tabel_silang, tautan, wilayah,
+    konsentrasi, laporan, muat_data, mulai_cepat, orbit, paket_data, panduan, pencarian, penyaring, ringkasan,
+    sebaran, sitasi, tabel_silang, tautan, tren_periode, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
@@ -83,7 +83,7 @@ def muat_tabel_pencarian():
 
 @st.cache_data(show_spinner="Memuat berkas data berwaktu…")
 def muat_tabel_periode():
-    """Berkas data yang punya kolom waktu, dimuat sekali untuk 📆 Bandingkan dua periode."""
+    """Berkas data yang punya kolom waktu, dimuat sekali untuk 📆 Bandingkan dua periode dan 📈 Tren per periode."""
     return dua_periode.muat_berkas_waktu()
 
 @st.cache_data(show_spinner="Memuat berkas data berkategori…")
@@ -937,6 +937,63 @@ with tab_cara:
                 aksesibel.tampilkan_grafik(st, "klasemen", klasemen.grafik(kl_hasil, template=TEMPLATE),
                                            width="stretch", key="grafik_klasemen")
                 st.dataframe(pd.DataFrame(klasemen.tabel_klasemen(kl_hasil)), hide_index=True, width="stretch")
+    # APA: naik turunnya satu ukuran dari periode pertama sampai terakhir. MENGAPA: membandingkan dua periode bisa
+    # menyesatkan kalau salah satunya kebetulan ekstrem; di sini kelihatan juga jeda data dan periode yang belum penuh.
+    with st.expander(tren_periode.JUDUL):
+        st.caption(tren_periode.PENGANTAR)
+        tp_tabel = muat_tabel_periode()
+        if not tp_tabel:
+            st.info(tren_periode.TANPA_DATA)
+        else:
+            tp_nama = list(tp_tabel)
+            tp_berkas = st.selectbox(
+                "Berkas data", tp_nama, key="tren_berkas",
+                index=tp_nama.index(tren_periode.BERKAS_CONTOH) if tren_periode.BERKAS_CONTOH in tp_nama else 0,
+            )
+            tp_df = tp_tabel[tp_berkas]
+            tp_jenis = dua_periode.kolom_waktu(tp_df)
+            tp_ukuran_awal, tp_angka_awal = tren_periode.bawaan(tp_df)
+            tp_kiri, tp_kanan = st.columns(2)
+            tp_waktu = tp_kiri.selectbox("Kolom waktu", list(tp_jenis), key="tren_waktu")
+            tp_opsi_ukuran = tren_periode.ukuran_tersedia(tp_df)
+            tp_ukuran = tp_kanan.selectbox("Ukuran", tp_opsi_ukuran, key="tren_ukuran",
+                                           index=tp_opsi_ukuran.index(tp_ukuran_awal))
+            tp_angka = None
+            if tp_ukuran != tren_periode.BARIS:
+                tp_opsi_angka = dua_periode.kolom_angka(tp_df)
+                tp_angka = st.selectbox("Kolom angka", tp_opsi_angka, key="tren_angka",
+                                        index=tp_opsi_angka.index(tp_angka_awal) if tp_angka_awal in tp_opsi_angka else 0)
+            tp_kelompok, tp_isi = tren_periode.KELOMPOK_BAWAAN.get(tp_berkas, (tren_periode.SEMUA, None))
+            tp_opsi_kelompok = [tren_periode.SEMUA, *klasemen.kolom_kategori(tp_df)]
+            tp_kiri, tp_kanan = st.columns(2)
+            tp_kelompok = tp_kiri.selectbox("Persempit menurut", tp_opsi_kelompok, key="tren_kelompok",
+                                            index=tp_opsi_kelompok.index(tp_kelompok))
+            if tp_kelompok != tren_periode.SEMUA:
+                tp_opsi_isi = tren_periode.nilai_kelompok(tp_df, tp_kelompok)
+                tp_isi = tp_kanan.selectbox("Hanya", tp_opsi_isi, key="tren_isi",
+                                            index=tp_opsi_isi.index(tp_isi) if tp_isi in tp_opsi_isi else 0)
+                tp_df = tren_periode.pilih_kelompok(tp_df, tp_kelompok, tp_isi)
+            tp_satuan_awal = dua_periode.satuan_bawaan(dua_periode.ke_waktu(tp_df[tp_waktu], tp_jenis[tp_waktu]),
+                                                       tp_jenis[tp_waktu])
+            tp_opsi_satuan = tren_periode.satuan_tersedia(tp_jenis[tp_waktu])
+            tp_kiri, tp_kanan = st.columns(2)
+            tp_satuan = tp_kiri.radio("Satuan periode", tp_opsi_satuan, horizontal=True, key="tren_satuan",
+                                      index=tp_opsi_satuan.index(tp_satuan_awal))
+            tp_jendela = tp_kanan.radio("Rata-rata bergerak (periode)", tren_periode.PILIHAN_JENDELA, horizontal=True,
+                                        key="tren_jendela", index=tren_periode.PILIHAN_JENDELA.index(tren_periode.JENDELA),
+                                        help="1 berarti tanpa rata-rata bergerak")
+            try:
+                tp_hasil = tren_periode.susun(tp_df, tp_waktu, tp_satuan, tp_ukuran, tp_angka, tp_jendela)
+            except ValueError as e:
+                st.info(f"Tren tidak bisa dihitung: {e}.")
+            else:
+                st.caption(tren_periode.teks_ringkasan(tp_hasil))
+                aksesibel.tampilkan_grafik(st, "tren_periode", tren_periode.grafik(tp_hasil, template=TEMPLATE),
+                                           deskripsi=tren_periode.deskripsi(tp_hasil), width="stretch",
+                                           key="grafik_tren_periode")
+                st.dataframe(pd.DataFrame(tren_periode.tabel_tren(tp_hasil)), hide_index=True, width="stretch")
+                st.download_button("⬇️ Unduh semua periode (.csv)", tren_periode.csv_tren(tp_hasil),
+                                   "tren_per_periode.csv", "text/csv", key="unduh_tren")
     # APA: dua periode dari satu berkas data berdampingan. MENGAPA: pertanyaan "dibanding periode sebelumnya naik
     # atau turun?" bisa dijawab langsung dari data yang ada, tanpa mengunduh dan mengolahnya di spreadsheet.
     with st.expander(dua_periode.JUDUL):

@@ -302,3 +302,40 @@ def test_konsentrasi_bawaan_lalu_ganti_target(app):
     hasil = konsentrasi.hitung(df, *pilihan, target=50)
     assert blok.caption[1].value == konsentrasi.teks_ringkasan(hasil), "ringkasan mengikuti target terpilih"
     assert len(blok.dataframe[0].value) == hasil.kunci
+
+
+def test_tren_per_periode_bawaan_lalu_ganti_jendela(app):
+    from src import dua_periode, tren_periode
+    blok = next(e for e in app.expander if e.label == tren_periode.JUDUL)
+    assert blok.caption[0].value == tren_periode.PENGANTAR
+    tabel = dua_periode.muat_berkas_waktu()
+    assert app.selectbox(key="tren_berkas").options == list(tabel)
+    df = tabel[tren_periode.BERKAS_CONTOH]
+    waktu = next(iter(dua_periode.kolom_waktu(df)))
+    ukuran, angka = tren_periode.bawaan(df)
+    assert (app.selectbox(key="tren_waktu").value, app.selectbox(key="tren_ukuran").value) == (waktu, ukuran)
+    if tren_periode.BERKAS_CONTOH in tren_periode.KELOMPOK_BAWAAN:
+        df = tren_periode.pilih_kelompok(df, *tren_periode.KELOMPOK_BAWAAN[tren_periode.BERKAS_CONTOH])
+    hasil = tren_periode.susun(df, waktu, ukuran=ukuran, angka=angka)
+    assert blok.caption[1].value == tren_periode.teks_ringkasan(hasil)
+    assert app.radio(key="tren_satuan").value == hasil.satuan
+    assert len(blok.dataframe[0].value) == len(hasil.tabel)
+    assert f"Rata-rata {tren_periode.JENDELA} {hasil.satuan}" in blok.dataframe[0].value.columns
+    app.radio(key="tren_jendela").set_value(1).run()
+    assert not app.exception
+    blok = next(e for e in app.expander if e.label == tren_periode.JUDUL)
+    assert not [k for k in blok.dataframe[0].value.columns if k.startswith("Rata-rata 1 ")]
+
+
+def test_tren_per_periode_bisa_dipersempit(app):
+    from src import dua_periode, klasemen, tren_periode
+    df = dua_periode.muat_berkas_waktu()[tren_periode.BERKAS_CONTOH]
+    kolom = klasemen.kolom_kategori(df)[0]
+    app.selectbox(key="tren_kelompok").set_value(kolom).run()
+    assert not app.exception
+    nilai = tren_periode.nilai_kelompok(df, kolom)
+    assert app.selectbox(key="tren_isi").value == nilai[0], "yang barisnya paling banyak tampil lebih dulu"
+    blok = next(e for e in app.expander if e.label == tren_periode.JUDUL)
+    bagian = tren_periode.pilih_kelompok(df, kolom, nilai[0])
+    hasil = tren_periode.susun(bagian, app.selectbox(key="tren_waktu").value, None, *tren_periode.bawaan(df))
+    assert blok.caption[1].value == tren_periode.teks_ringkasan(hasil)

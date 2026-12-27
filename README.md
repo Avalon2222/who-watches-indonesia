@@ -279,6 +279,26 @@ Semua logikanya murni di `src/klasemen.py` dan diuji di `tests/test_klasemen.py`
 kompetisi (nilai sama berbagi posisi dan posisi berikutnya dilompati), dan baris tanpa kategori dihitung lalu
 dilaporkan, bukan dibuang diam-diam.
 
+## 📈 Tren per periode
+
+Di tab penjelasan ada ekspander **📈 Tren per periode**. Membandingkan dua periode bisa menyesatkan kalau salah satunya
+kebetulan ekstrem, jadi bagian ini menampilkan seluruh perjalanannya: total, rata-rata, atau jumlah baris untuk setiap
+tahun, bulan, minggu, hari, atau jam, lengkap dengan rata-rata bergerak dan unduh CSV. Datanya bisa dipersempit ke satu
+kelompok saja. Bawaannya total `massa_kg` per tahun pada `katalog_satelit.csv`.
+
+Dari terminal:
+
+```bash
+python -m src.tren_periode                     # berkas dan ukuran bawaan
+python -m src.tren_periode data/katalog_satelit.csv tanggal_luncur --ukuran "jumlah baris" --jendela 5
+python -m src.tren_periode data/katalog_satelit.csv --hanya "kelas=B"
+```
+
+Semua logikanya murni di `src/tren_periode.py` dan diuji di `tests/test_tren_periode.py`. Periode tanpa baris tetap
+ditampilkan: nilainya 0 untuk total dan jumlah baris, kosong untuk rata-rata. Kalau data periode terakhir belum sampai
+ujung periodenya, periode itu digambar pucat dan tidak ikut dibandingkan, supaya tahun yang baru berjalan tidak terbaca
+sebagai penurunan. Untuk kolom yang hanya berisi tahun, penuh tidaknya tahun terakhir tidak bisa diketahui dari datanya.
+
 ## 📆 Bandingkan dua periode
 
 Di tab penjelasan ada ekspander **📆 Bandingkan dua periode**. Pilih satu berkas data, kolom waktunya, dan satuan
