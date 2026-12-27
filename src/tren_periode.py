@@ -5,17 +5,26 @@ yang pertama sampai yang terakhir ikut dihitung, termasuk yang tidak punya baris
 tersembunyi. Di atasnya ada rata-rata bergerak untuk meredam naik turun sesaat, dan catatan kalau periode terakhirnya
 belum penuh sehingga belum adil dibandingkan. Semua fungsi murni (tanpa Streamlit) supaya mudah dites; pengenalan kolom
 waktu dipinjam dari :mod:`src.dua_periode`.
+Dari terminal::
+
+    python -m src.tren_periode                                          # berkas dan ukuran bawaan
+    python -m src.tren_periode data/berkas.csv tanggal --satuan bulan --ukuran total --angka nilai
+    python -m src.tren_periode data/berkas.csv --hanya negara=Indonesia --jendela 5
 """
 
 from __future__ import annotations
 
+import argparse
+import sys
 from dataclasses import dataclass
 
 import pandas as pd
+import plotly.graph_objects as go
 
+from src.cuplikan import FOLDER_DATA
 from src.dua_periode import (
-    SATUAN, format_angka, format_persen, ke_waktu, kolom_angka, kolom_waktu, label_periode, persen_perubahan,
-    satuan_bawaan,
+    BERKAS_CONTOH, SATUAN, format_angka, format_persen, ke_waktu, kolom_angka, kolom_waktu, label_periode, muat_tabel,
+    persen_perubahan, satuan_bawaan,
 )
 from src.klasemen import _NAMA_DIJUMLAH, BARIS, RATA, TOTAL, angka_bawaan, label_ukuran
 
@@ -204,3 +213,105 @@ def teks_ringkasan(t: Tren) -> str:
     if t.tanpa_waktu:
         teks += f" {format_angka(t.tanpa_waktu)} baris tanpa {t.waktu} diabaikan."
     return teks
+
+
+def grafik(t: Tren, template: str | None = None) -> go.Figure:
+    """Batang untuk jumlah baris dan total, garis untuk rata-rata, ditambah garis rata-rata bergerak. Periode terakhir
+    yang belum penuh digambar lebih pucat."""
+    label, tabel = label_ukuran(t.ukuran, t.angka), t.tabel
+    teks = [format_angka(n) for n in tabel["nilai"]]
+    pucat = [0.4 if t.sampai is not None and i == len(tabel) - 1 else 1.0 for i in range(len(tabel))]
+    if t.ukuran == RATA:
+        fig = go.Figure(go.Scatter(x=tabel["label"], y=tabel["nilai"], mode="lines+markers", name=label, text=teks,
+                                   line={"color": "#5B9BD5", "width": 2}, marker={"size": 6, "opacity": pucat},
+                                   hovertemplate="%{x}: %{text}<extra></extra>"))
+    else:
+        fig = go.Figure(go.Bar(x=tabel["label"], y=tabel["nilai"], name=label, text=teks, textposition="none",
+                               marker={"color": "#5B9BD5", "opacity": pucat},
+                               hovertemplate="%{x}: %{text}<extra></extra>"))
+    if t.jendela > 1 and tabel["rata_bergerak"].notna().any():
+        fig.add_trace(go.Scatter(
+            x=tabel["label"], y=tabel["rata_bergerak"], mode="lines", name=f"rata-rata {t.jendela} {t.satuan}",
+            text=[format_angka(n) for n in tabel["rata_bergerak"]], line={"color": "#F39C12", "width": 2.5},
+            hovertemplate="%{x}: %{text}<extra>rata-rata bergerak</extra>",
+        ))
+    fig.update_layout(title=f"{label} per {t.satuan}", height=420, margin={"l": 10, "r": 10, "t": 80, "b": 36},
+                      bargap=0.2, xaxis={"type": "category", "title": t.waktu, "nticks": 16}, yaxis={"title": label},
+                      legend={"orientation": "h", "y": 1.0, "yanchor": "bottom", "x": 0})
+    if template:
+        fig.update_layout(template=template)
+    return fig
+
+
+def deskripsi(t: Tren) -> str:
+    """Isi grafik dalam kalimat untuk pembaca layar."""
+    jenis = "garis" if t.ukuran == RATA else "batang"
+    return f"Grafik {jenis} dengan rata-rata bergerak {t.jendela} {t.satuan}. {teks_ringkasan(t)}" if t.jendela > 1 \
+        else f"Grafik {jenis}. {teks_ringkasan(t)}"
+
+
+def tabel_tren(t: Tren, n: int | None = None) -> list[dict]:
+    """Periode terbaru lebih dulu, siap tampil dengan angka berformat; ``n`` membatasi banyaknya."""
+    label = label_ukuran(t.ukuran, t.angka)
+    hasil = []
+    for b in t.tabel.iloc[::-1].head(n if n is not None else len(t.tabel)).itertuples():
+        baris = {"Periode": b.label, label: format_angka(b.nilai)}
+        if t.ukuran != BARIS:
+            baris["Baris"] = format_angka(b.baris)
+        baris["Perubahan"] = format_persen(b.perubahan)
+        if t.jendela > 1:
+            baris[f"Rata-rata {t.jendela} {t.satuan}"] = format_angka(b.rata_bergerak)
+        hasil.append(baris)
+    return hasil
+
+
+def csv_tren(t: Tren) -> str:
+    """Semua periode sebagai CSV dengan angka mentah (titik desimal), urut dari yang paling lama."""
+    return t.tabel.drop(columns=["label", "awal"]).rename(columns={"kunci": t.satuan}).to_csv(index=False)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m src.tren_periode [berkas [kolom]] [--satuan] [--ukuran] [--angka] [--hanya kolom=nilai] [--jendela]``."""
+    pengurai = argparse.ArgumentParser(prog="python -m src.tren_periode", description="Tren satu berkas data per periode.")
+    pengurai.add_argument("berkas", nargs="?", default=BERKAS_CONTOH)
+    pengurai.add_argument("waktu", nargs="?", help="kolom waktu; bawaannya yang pertama ditemukan")
+    pengurai.add_argument("--satuan", choices=SATUAN)
+    pengurai.add_argument("--ukuran", choices=UKURAN)
+    pengurai.add_argument("--angka", help="kolom angka untuk total atau rata-rata")
+    pengurai.add_argument("--hanya", metavar="KOLOM=NILAI", help="hitung satu kelompok saja")
+    pengurai.add_argument("--jendela", type=int, default=JENDELA, help="panjang rata-rata bergerak, 1 untuk mematikan")
+    arg = pengurai.parse_args(argv)
+    berkas = arg.berkas.removeprefix("data/")
+    tabel = muat_tabel(FOLDER_DATA / berkas)
+    if tabel is None:
+        print(f"Gagal: berkas {berkas!r} tidak bisa dibaca sebagai tabel", file=sys.stderr)
+        return 1
+    try:
+        waktu = arg.waktu or next(iter(kolom_waktu(tabel)), None)
+        if waktu is None:
+            raise ValueError(f"berkas {berkas!r} tidak punya kolom waktu")
+        ukuran, angka = bawaan(tabel)
+        if arg.angka:
+            ukuran, angka = TOTAL, arg.angka
+        ukuran = arg.ukuran or ukuran
+        if arg.hanya:
+            kolom, pemisah, nilai = arg.hanya.partition("=")
+            if not pemisah:
+                raise ValueError(f"--hanya harus berbentuk kolom=nilai, bukan {arg.hanya!r}")
+            kelompok = (kolom.strip(), nilai)
+        else:
+            kelompok = KELOMPOK_BAWAAN.get(berkas)
+        if kelompok:
+            tabel = pilih_kelompok(tabel, *kelompok)
+        hasil = susun(tabel, waktu, arg.satuan, ukuran, angka, arg.jendela)
+    except ValueError as e:
+        print(f"Gagal: {e}", file=sys.stderr)
+        return 1
+    print(f"{JUDUL} {berkas}" + (f" ({kelompok[0]} = {kelompok[1].strip()})" if kelompok else ""))
+    print(teks_ringkasan(hasil))
+    print(pd.DataFrame(tabel_tren(hasil, 12)).to_string(index=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
