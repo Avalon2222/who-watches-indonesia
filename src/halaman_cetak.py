@@ -4,16 +4,25 @@ Mencetak aplikasi Streamlit langsung dari peramban ikut membawa menu, tombol, da
 Modul ini menyusun halaman terpisah berukuran A4: judul, ringkasan setiap kolom, tabel dengan judul kolom yang berulang
 di setiap lembar, dan sumber datanya. Halamannya mandiri, tanpa berkas gaya atau skrip dari luar, jadi tetap bisa dibuka
 tanpa internet. Semua fungsi murni (tanpa Streamlit) supaya mudah dites.
+Dari terminal::
+
+    python -m src.halaman_cetak data/berkas.csv
+    python -m src.halaman_cetak data/berkas.csv --kolom nama,nilai --baris 50 --keluar cetak.html
 """
 
 from __future__ import annotations
 
+import argparse
+import sys
 from datetime import date
 from html import escape
+from pathlib import Path
 
 import pandas as pd
 
 from src import kamus_data, sitasi
+from src.cuplikan import FOLDER_DATA
+from src.dua_periode import BERKAS_CONTOH, muat_tabel
 from src.penyaring import format_angka, teks_seri
 
 JUDUL = "🖨️ Halaman cetak"
@@ -175,3 +184,37 @@ def nama_berkas_html(berkas: str) -> str:
     """``data/kabel.csv`` -> ``kabel-cetak.html``."""
     nama = berkas.replace("\\", "/").rsplit("/", 1)[-1]
     return f"{nama.split('.', 1)[0] or 'tabel'}-cetak.html"
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m src.halaman_cetak berkas [--kolom a,b] [--baris n] [--keluar nama.html]``."""
+    pengurai = argparse.ArgumentParser(prog="python -m src.halaman_cetak", description="Halaman cetak satu berkas data.")
+    pengurai.add_argument("berkas", help="nama berkas di data/, misalnya " + BERKAS_CONTOH)
+    pengurai.add_argument("--kolom", help="nama kolom dipisah koma; bawaannya kolom pertama yang ada isinya")
+    pengurai.add_argument("--baris", type=int, default=BARIS_BAWAAN, help="jumlah baris pertama yang dicetak")
+    pengurai.add_argument("--keluar", type=Path, help="nama berkas hasil")
+    arg = pengurai.parse_args(argv)
+    berkas = arg.berkas.removeprefix("data/")
+    tabel = muat_tabel(FOLDER_DATA / berkas)
+    if tabel is None:
+        print(f"Gagal: berkas {berkas!r} tidak bisa dibaca sebagai tabel", file=sys.stderr)
+        return 1
+    kolom = [k.strip() for k in arg.kolom.split(",") if k.strip()] if arg.kolom is not None else None
+    try:
+        halaman = buat_html(berkas, tabel, kolom, arg.baris)
+        ringkasan = teks_ringkasan(tabel, siapkan(tabel, kolom, arg.baris))
+    except ValueError as e:
+        print(f"Gagal: {e}", file=sys.stderr)
+        return 1
+    keluar = arg.keluar or Path(nama_berkas_html(berkas))
+    try:
+        keluar.write_text(halaman, encoding="utf-8")
+    except OSError as e:
+        print(f"Gagal menulis {keluar}: {e.strerror}", file=sys.stderr)
+        return 1
+    print(f"{keluar}: {ringkasan}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
