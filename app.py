@@ -24,9 +24,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src import (
-    aksesibel, cuplikan, dua_periode, ekspor_excel, glosarium, kamus_data, kesegaran, klasemen, klasifikasi,
-    konsentrasi, laporan, muat_data, mulai_cepat, orbit, paket_data, panduan, pencarian, penyaring, ringkasan,
-    sebaran, sitasi, tabel_silang, tautan, tren_periode, wilayah,
+    aksesibel, cuplikan, dua_periode, ekspor_excel, glosarium, halaman_cetak, kamus_data, kesegaran, klasemen,
+    klasifikasi, konsentrasi, laporan, muat_data, mulai_cepat, orbit, paket_data, panduan, pencarian,
+    penyaring, ringkasan, sebaran, sitasi, tabel_silang, tautan, tren_periode, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
@@ -114,6 +114,18 @@ def muat_paket_data(tanda: tuple) -> tuple[list, bytes]:
     """Daftar isi + ZIP paket data; dihitung ulang hanya kalau ``paket_data.tanda_isi()`` berubah."""
     isi = paket_data.daftar_isi()
     return isi, paket_data.buat_zip(isi)
+
+
+@st.cache_data(show_spinner="Memuat berkas data untuk dicetak…")
+def muat_tabel_cetak(tanda: tuple) -> dict[str, pd.DataFrame]:
+    """Semua berkas tabel di data/ untuk 🖨️ Halaman cetak; ``tanda`` berubah begitu isi foldernya berubah."""
+    return ekspor_excel.muat_tabel_semua()
+
+
+@st.cache_data(show_spinner="Menyusun halaman cetak…", max_entries=20)
+def susun_halaman_cetak(tanda: tuple, berkas: str, kolom: tuple[str, ...], baris: int, tanggal) -> str:
+    """HTML halaman cetak; disimpan supaya ringkasan kolomnya tidak dihitung ulang di setiap klik."""
+    return halaman_cetak.buat_html(berkas, muat_tabel_cetak(tanda)[berkas], list(kolom), baris, tanggal)
 
 
 @st.cache_data(show_spinner="Menyusun buku kerja Excel…")
@@ -1053,6 +1065,35 @@ with tab_cara:
             pesan = st.warning if cuplikan.ada_perubahan(daftar_perubahan) else st.success
             pesan(cuplikan.teks_ringkasan(daftar_perubahan, cuplikan_lama.get("dibuat")))
             st.dataframe(pd.DataFrame(cuplikan.tabel_perubahan(daftar_perubahan)), hide_index=True, width="stretch")
+
+    # APA: satu berkas data sebagai halaman HTML A4 yang siap dicetak. MENGAPA: mencetak aplikasinya langsung ikut
+    # membawa menu dan tombol, dan tabelnya terpotong di tepi layar.
+    with st.expander(halaman_cetak.JUDUL):
+        st.caption(halaman_cetak.PENGANTAR)
+        tabel_cetak = muat_tabel_cetak(paket_data.tanda_isi())
+        if not tabel_cetak:
+            st.info(halaman_cetak.TANPA_DATA)
+        else:
+            hc_nama = list(tabel_cetak)
+            hc_berkas = st.selectbox(
+                "Berkas data", hc_nama, key="cetak_berkas",
+                index=hc_nama.index(halaman_cetak.BERKAS_CONTOH) if halaman_cetak.BERKAS_CONTOH in hc_nama else 0,
+            )
+            hc_df = tabel_cetak[hc_berkas]
+            hc_kolom = st.multiselect("Kolom yang dicetak", list(hc_df.columns), halaman_cetak.kolom_bawaan(hc_df),
+                                      key="cetak_kolom")
+            hc_baris = st.radio("Baris pertama yang dicetak", halaman_cetak.PILIHAN_BARIS, horizontal=True,
+                                index=halaman_cetak.PILIHAN_BARIS.index(halaman_cetak.BARIS_BAWAAN), key="cetak_baris")
+            try:
+                hc_cetak = halaman_cetak.siapkan(hc_df, hc_kolom, hc_baris)
+            except ValueError as e:
+                st.info(f"Halaman belum bisa dibuat: {e}.")
+            else:
+                st.caption(halaman_cetak.teks_ringkasan(hc_df, hc_cetak))
+                st.download_button("⬇️ Unduh halaman cetak (.html)",
+                                   susun_halaman_cetak(paket_data.tanda_isi(), hc_berkas, tuple(hc_kolom), hc_baris,
+                                                       sitasi.hari_ini()),
+                                   halaman_cetak.nama_berkas_html(hc_berkas), "text/html", key="unduh_cetak")
 
     # APA: semua berkas tabel di data/ dalam satu buku kerja Excel, satu lembar per berkas plus lembar Daftar isi.
     # MENGAPA: banyak orang lebih nyaman mengolah angka di spreadsheet daripada membuka belasan CSV satu per satu.
