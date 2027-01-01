@@ -102,3 +102,18 @@ def test_semua_berkas_data_bisa_dicetak():
     for berkas, df in tabel.items():
         halaman = hc.buat_html(berkas, df, baris=5)
         assert halaman.count("<tr>") == 2 + len(hc.kolom_bawaan(df)) + min(5, len(df)), berkas
+
+
+def test_perintah_terminal_menulis_berkas(tmp_path, capsys):
+    keluar = tmp_path / "hasil.html"
+    assert hc.main([f"data/{hc.BERKAS_CONTOH}", "--baris", "3", "--keluar", str(keluar)]) == 0
+    assert keluar.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
+    assert "kertas A4" in capsys.readouterr().out
+
+
+def test_perintah_terminal_melaporkan_kesalahan(tmp_path, capsys):
+    assert hc.main(["tidak_ada.csv"]) == 1
+    assert hc.main([hc.BERKAS_CONTOH, "--kolom", "tidak_ada", "--keluar", str(tmp_path / "x.html")]) == 1
+    assert hc.main([hc.BERKAS_CONTOH, "--keluar", str(tmp_path / "belum" / "x.html")]) == 1
+    assert capsys.readouterr().err.count("Gagal") == 3
+    assert not list(tmp_path.iterdir())
