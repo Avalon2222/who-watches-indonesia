@@ -24,9 +24,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src import (
-    aksesibel, cuplikan, dua_periode, ekspor_excel, glosarium, halaman_cetak, kamus_data, kesegaran, klasemen,
-    klasifikasi, konsentrasi, laporan, muat_data, mulai_cepat, orbit, paket_data, panduan, pencarian,
-    penyaring, ringkasan, sebaran, sitasi, tabel_silang, tautan, tren_periode, wilayah,
+    aksesibel, cuplikan, dua_periode, ekspor_excel, gabung_berkas, glosarium, halaman_cetak, kamus_data,
+    kesegaran, klasemen, klasifikasi, konsentrasi, laporan, muat_data, mulai_cepat, orbit, paket_data,
+    panduan, pencarian, penyaring, ringkasan, sebaran, sitasi, tabel_silang, tautan, tren_periode, wilayah,
 )
 from src.klasifikasi import KELOMPOK, WARNA_KELOMPOK
 
@@ -116,10 +116,25 @@ def muat_paket_data(tanda: tuple) -> tuple[list, bytes]:
     return isi, paket_data.buat_zip(isi)
 
 
-@st.cache_data(show_spinner="Memuat berkas data untuk dicetak…")
+@st.cache_data(show_spinner="Memuat berkas data…")
 def muat_tabel_cetak(tanda: tuple) -> dict[str, pd.DataFrame]:
-    """Semua berkas tabel di data/ untuk 🖨️ Halaman cetak; ``tanda`` berubah begitu isi foldernya berubah."""
+    """Semua berkas tabel di data/ untuk 🖨️ Halaman cetak dan 🧩 Gabung; ``tanda`` berubah begitu isi foldernya berubah."""
     return ekspor_excel.muat_tabel_semua()
+
+
+@st.cache_data(show_spinner="Mencari kolom yang cocok…", max_entries=50)
+def saran_kunci_gabung(tanda: tuple, utama: str, pelengkap: str) -> list:
+    """Pasangan kolom yang isinya cocok di dua berkas, untuk 🧩 Gabung dua berkas."""
+    tabel = muat_tabel_cetak(tanda)
+    return gabung_berkas.saran_kunci(tabel[utama], tabel[pelengkap])
+
+
+@st.cache_data(show_spinner="Menggabungkan berkas…", max_entries=10)
+def susun_gabungan(tanda: tuple, utama: str, pelengkap: str, kolom_utama: str, kolom_pelengkap: str, cara: str) -> tuple:
+    """Hasil gabungan dua berkas beserta CSV-nya, supaya tidak dihitung ulang di setiap klik."""
+    tabel = muat_tabel_cetak(tanda)
+    hasil = gabung_berkas.gabung(tabel[utama], tabel[pelengkap], kolom_utama, kolom_pelengkap, cara, pelengkap)
+    return hasil, gabung_berkas.csv_gabungan(hasil)
 
 
 @st.cache_data(show_spinner="Menyusun halaman cetak…", max_entries=20)
@@ -1065,6 +1080,41 @@ with tab_cara:
             pesan = st.warning if cuplikan.ada_perubahan(daftar_perubahan) else st.success
             pesan(cuplikan.teks_ringkasan(daftar_perubahan, cuplikan_lama.get("dibuat")))
             st.dataframe(pd.DataFrame(cuplikan.tabel_perubahan(daftar_perubahan)), hide_index=True, width="stretch")
+
+    # APA: kolom dari satu berkas data ditambahkan ke berkas lain lewat kode yang sama. MENGAPA: datanya terpecah ke
+    # beberapa berkas, dan menggabungkannya di spreadsheet mudah menghilangkan atau melipatgandakan baris diam-diam.
+    with st.expander(gabung_berkas.JUDUL):
+        st.caption(gabung_berkas.PENGANTAR)
+        gb_nama = list(muat_tabel_cetak(paket_data.tanda_isi()))
+        if len(gb_nama) < 2:
+            st.info(gabung_berkas.TANPA_DATA)
+        else:
+            gb_atas_kiri, gb_atas_kanan = st.columns(2)
+            gb_utama = gb_atas_kiri.selectbox("Berkas utama", gb_nama, key="gabung_utama",
+                                              index=gb_nama.index(gabung_berkas.BERKAS_KIRI))
+            gb_opsi = [n for n in gb_nama if n != gb_utama]
+            gb_pelengkap = gb_atas_kanan.selectbox(
+                "Berkas pelengkap", gb_opsi, key="gabung_pelengkap",
+                index=gb_opsi.index(gabung_berkas.BERKAS_KANAN) if gabung_berkas.BERKAS_KANAN in gb_opsi else 0,
+            )
+            gb_saran = {k.label: k for k in saran_kunci_gabung(paket_data.tanda_isi(), gb_utama, gb_pelengkap)}
+            if not gb_saran:
+                st.info(gabung_berkas.TANPA_KUNCI)
+            else:
+                gb_kunci = gb_saran[st.selectbox("Kolom yang dicocokkan (utama = pelengkap)", list(gb_saran),
+                                                 key="gabung_kunci")]
+                gb_cara = st.radio("Baris yang disimpan", gabung_berkas.CARA, horizontal=True, key="gabung_cara")
+                try:
+                    gb_hasil, gb_csv = susun_gabungan(paket_data.tanda_isi(), gb_utama, gb_pelengkap, gb_kunci.kiri,
+                                                      gb_kunci.kanan, gb_cara)
+                except ValueError as e:
+                    st.info(f"Kedua berkas tidak bisa digabung: {e}.")
+                else:
+                    st.caption(gabung_berkas.teks_ringkasan(gb_hasil))
+                    st.dataframe(gb_hasil.tabel.head(gabung_berkas.MAKS_TAMPIL), hide_index=True, width="stretch")
+                    st.download_button("⬇️ Unduh hasil gabungan (.csv)", gb_csv,
+                                       gabung_berkas.nama_berkas_csv(gb_utama, gb_pelengkap), "text/csv",
+                                       key="unduh_gabungan")
 
     # APA: satu berkas data sebagai halaman HTML A4 yang siap dicetak. MENGAPA: mencetak aplikasinya langsung ikut
     # membawa menu dan tombol, dan tabelnya terpotong di tepi layar.
