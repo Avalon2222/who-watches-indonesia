@@ -349,6 +349,30 @@ python -m src.cuplikan          # tulis cuplikan baru
 python -m src.cuplikan --cek    # hanya tampilkan perbedaan (keluar 1 kalau ada yang berubah)
 ```
 
+## 🧩 Gabung dua berkas
+
+Data di folder `data/` terpecah ke beberapa berkas yang saling merujuk lewat kode. Bagian **🧩 Gabung dua berkas**
+menambahkan kolom dari satu berkas ke berkas lain. Contoh bawaannya melengkapi setiap satelit di katalog dengan nama
+negara dan benderanya. Pasangan kolom yang cocok dicari dari isinya, dan hasilnya bisa diunduh sebagai CSV.
+
+Dari terminal:
+
+```bash
+python -m src.gabung_berkas data/katalog_satelit.csv data/kode_negara.csv
+python -m src.gabung_berkas data/katalog_satelit.csv data/kode_negara.csv --kunci negara_kode=kode_gcat --irisan --keluar gabungan.csv
+```
+
+Perintah pertama hanya menampilkan ringkasannya:
+
+```text
+katalog_satelit.csv + kode_negara.csv lewat negara_kode = kode_gcat
+27.293 dari 27.293 baris mendapat pasangan (100,0 %).
+```
+
+Ringkasannya selalu menyebutkan baris yang tidak mendapat pasangan dan baris yang berlipat karena kuncinya berulang,
+dua hal yang mudah terlewat saat menggabungkan di spreadsheet. Kunci kosong tidak pernah dianggap cocok. Logikanya ada
+di `src/gabung_berkas.py` dan diuji di `tests/test_gabung_berkas.py`.
+
 ## 🖨️ Halaman cetak
 
 Mencetak aplikasinya langsung dari peramban ikut membawa menu dan tombol. Bagian **🖨️ Halaman cetak** menyusun satu
