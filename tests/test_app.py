@@ -358,3 +358,23 @@ def test_halaman_cetak_bawaan_lalu_tanpa_kolom(app):
     blok = next(e for e in app.expander if e.label == halaman_cetak.JUDUL)
     assert not blok.download_button and "minimal satu kolom" in blok.info[0].value
     app.multiselect(key="cetak_kolom").set_value(kolom).run()
+
+
+def test_gabung_dua_berkas_bawaan_lalu_irisan(app):
+    from src import ekspor_excel, gabung_berkas
+    blok = next(e for e in app.expander if e.label == gabung_berkas.JUDUL)
+    tabel = ekspor_excel.muat_tabel_semua()
+    assert blok.caption[0].value == gabung_berkas.PENGANTAR
+    assert app.selectbox(key="gabung_utama").options == list(tabel)
+    assert app.selectbox(key="gabung_pelengkap").value == gabung_berkas.BERKAS_KANAN
+    kiri, kanan = tabel[gabung_berkas.BERKAS_KIRI], tabel[gabung_berkas.BERKAS_KANAN]
+    saran = gabung_berkas.saran_kunci(kiri, kanan)
+    assert app.selectbox(key="gabung_kunci").options == [k.label for k in saran]
+    hasil = gabung_berkas.gabung(kiri, kanan, saran[0].kiri, saran[0].kanan)
+    assert blok.caption[1].value == gabung_berkas.teks_ringkasan(hasil)
+    assert [b.label for b in blok.download_button] == ["⬇️ Unduh hasil gabungan (.csv)"]
+    app.radio(key="gabung_cara").set_value(gabung_berkas.IRISAN).run()
+    assert not app.exception
+    blok = next(e for e in app.expander if e.label == gabung_berkas.JUDUL)
+    assert len(blok.dataframe[0].value) == min(hasil.berpasangan + hasil.baris_tambahan, gabung_berkas.MAKS_TAMPIL)
+    app.radio(key="gabung_cara").set_value(gabung_berkas.SEMUA).run()
