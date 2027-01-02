@@ -99,3 +99,23 @@ def test_berkas_bawaan_punya_kunci_yang_cocok():
     assert (saran[0].kiri, saran[0].kanan) == ("negara_kode", "kode_gcat")
     g = gb.gabung(kiri, kanan, saran[0].kiri, saran[0].kanan, nama_kanan=gb.BERKAS_KANAN)
     assert len(g.tabel) == len(kiri) + g.baris_tambahan and g.berpasangan > 0
+
+
+def test_perintah_terminal_menulis_csv(tmp_path, capsys):
+    keluar = tmp_path / "hasil.csv"
+    assert gb.main([f"data/{gb.BERKAS_KIRI}", gb.BERKAS_KANAN, "--keluar", str(keluar)]) == 0
+    teks = capsys.readouterr().out
+    assert "mendapat pasangan" in teks and str(keluar) in teks
+    tabel = ekspor_excel.muat_tabel_semua()
+    assert len(pd.read_csv(keluar, low_memory=False)) >= len(tabel[gb.BERKAS_KIRI])
+
+
+def test_perintah_terminal_menolak_masukan_salah(tmp_path, capsys):
+    assert gb.main(["tidak-ada.csv", gb.BERKAS_KANAN]) == 1
+    assert "tidak bisa dibaca" in capsys.readouterr().err
+    assert gb.main([gb.BERKAS_KIRI, gb.BERKAS_KANAN, "--kunci", "tanpa-pemisah"]) == 1
+    assert "utama=pelengkap" in capsys.readouterr().err
+    assert gb.main([gb.BERKAS_KIRI, gb.BERKAS_KANAN, "--kunci", "lain=lain"]) == 1
+    assert "tidak ada di berkas utama" in capsys.readouterr().err
+    assert gb.main([gb.BERKAS_KIRI, gb.BERKAS_KANAN, "--keluar", str(tmp_path)]) == 1
+    assert "Gagal menulis" in capsys.readouterr().err

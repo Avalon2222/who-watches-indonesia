@@ -4,15 +4,24 @@ Data di folder ``data/`` terpecah ke beberapa berkas yang saling merujuk lewat k
 yang cocok dari isinya, menggabungkan kedua tabel, lalu melaporkan hal yang mudah terlewat saat menggabungkan sendiri:
 baris yang tidak mendapat pasangan dan baris yang berlipat karena kuncinya berulang. Kunci kosong tidak pernah
 dianggap cocok. Semua fungsi murni (tanpa Streamlit) supaya mudah dites.
+Dari terminal::
+
+    python -m src.gabung_berkas data/katalog_satelit.csv data/kode_negara.csv
+    python -m src.gabung_berkas data/katalog_satelit.csv data/kode_negara.csv --kunci negara_kode=kode_gcat --irisan --keluar gabungan.csv
 """
 
 from __future__ import annotations
 
+import argparse
 import re
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 
+from src.cuplikan import FOLDER_DATA
+from src.dua_periode import muat_tabel
 from src.penyaring import format_angka, format_persen, teks_seri
 
 JUDUL = "🧩 Gabung dua berkas"
@@ -190,3 +199,48 @@ def nama_berkas_csv(berkas_kiri: str, berkas_kanan: str) -> str:
     """``("kapal.csv", "data/kota.json")`` -> ``kapal-dengan-kota.csv``."""
     a, b = (n.replace("\\", "/").rsplit("/", 1)[-1].split(".", 1)[0] for n in (berkas_kiri, berkas_kanan))
     return f"{a}-dengan-{b}.csv"
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m src.gabung_berkas utama pelengkap [--kunci a=b] [--irisan] [--keluar nama.csv]``."""
+    pengurai = argparse.ArgumentParser(prog="python -m src.gabung_berkas", description="Gabung dua berkas data.")
+    pengurai.add_argument("utama", help="berkas di data/ yang barisnya dipertahankan")
+    pengurai.add_argument("pelengkap", help="berkas di data/ yang kolomnya ditambahkan")
+    pengurai.add_argument("--kunci", metavar="UTAMA=PELENGKAP", help="pasangan kolom; bawaannya saran pertama")
+    pengurai.add_argument("--irisan", action="store_true", help="buang baris yang tidak mendapat pasangan")
+    pengurai.add_argument("--keluar", type=Path, help="nama berkas CSV hasil; tanpa ini hanya ringkasannya yang tampil")
+    arg = pengurai.parse_args(argv)
+    nama = [n.removeprefix("data/") for n in (arg.utama, arg.pelengkap)]
+    tabel = [muat_tabel(FOLDER_DATA / n) for n in nama]
+    for n, t in zip(nama, tabel):
+        if t is None:
+            print(f"Gagal: berkas {n!r} tidak bisa dibaca sebagai tabel", file=sys.stderr)
+            return 1
+    try:
+        if arg.kunci:
+            a, pemisah, b = (p.strip() for p in arg.kunci.partition("="))
+            if not pemisah:
+                raise ValueError(f"--kunci harus berbentuk utama=pelengkap, bukan {arg.kunci!r}")
+        else:
+            saran = saran_kunci(*tabel)
+            if not saran:
+                raise ValueError("tidak ada kolom yang isinya cocok; tentukan sendiri dengan --kunci")
+            a, b = saran[0].kiri, saran[0].kanan
+        hasil = gabung(*tabel, a, b, IRISAN if arg.irisan else SEMUA, nama[1])
+    except ValueError as e:
+        print(f"Gagal: {e}", file=sys.stderr)
+        return 1
+    print(f"{nama[0]} + {nama[1]} lewat {a} = {b}")
+    print(teks_ringkasan(hasil))
+    if arg.keluar:
+        try:
+            arg.keluar.write_text(csv_gabungan(hasil), encoding="utf-8")
+        except OSError as e:
+            print(f"Gagal menulis {arg.keluar}: {e.strerror}", file=sys.stderr)
+            return 1
+        print(f"{arg.keluar}: {format_angka(len(hasil.tabel))} baris, {len(hasil.tabel.columns)} kolom")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
